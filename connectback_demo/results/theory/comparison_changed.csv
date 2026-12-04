@@ -1,0 +1,2 @@
+group,scenario_id,ego_id,ok_base,ok_new,cohort
+rg1_rg3,DEU_LocationALower-12_8_T-1,25,True,False,prescan

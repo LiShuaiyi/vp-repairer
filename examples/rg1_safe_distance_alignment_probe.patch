@@ -1,0 +1,23 @@
+diff --git a/crrepairer/repairer/vp/constraints.py b/crrepairer/repairer/vp/constraints.py
+--- a/crrepairer/repairer/vp/constraints.py
++++ b/crrepairer/repairer/vp/constraints.py
+@@ -2582,7 +2582,7 @@ class VPConstraintExtraction:
+         lead_id,
+         follow_id,
+         follow_velocity,
+-        delta_s=0.5,
++        delta_s=0.0,
+     ):
+@@ -2608,7 +2608,7 @@ class VPConstraintExtraction:
+         t_react_follow = vehicle_follow.vehicle_param.get("t_react")
+         safe_distance = calculate_safe_distance(
+-            follow_velocity + 1.0,
++            follow_velocity,
+             vehicle_lead.states_cr[time_step].velocity,
+             a_min_lead,
+@@ -2622,5 +2622,5 @@ class VPConstraintExtraction:
+         )[0]
+         lead_rear_s = lead_rear_s - vehicle_lead.shape.length / 2
+-        s = lead_rear_s - safe_distance - follow_length - delta_s
++        s = lead_rear_s - safe_distance - follow_length / 2.0 - delta_s
+         return s, follow_velocity

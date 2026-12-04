@@ -1,0 +1,36 @@
+diff --git a/crrepairer/repairer/vp/constraints.py b/crrepairer/repairer/vp/constraints.py
+--- a/crrepairer/repairer/vp/constraints.py
++++ b/crrepairer/repairer/vp/constraints.py
+@@ -2938,6 +2938,9 @@ class VPConstraintExtraction:
+                 curvature_v_max = self._curvature_velocity_limits(
+                     trajectory_clcs,
+                     curvature_s_min,
+                     curvature_s_max,
+                     self.config.vehicle.qp_veh_config.a_lat_max,
++                    smoothing_distance=float(
++                        getattr(self, "_curvature_smoothing_distance", 2.0)
++                    ),
+                 )
+@@ -3148,10 +3151,11 @@ class VPConstraintExtraction:
++    @staticmethod
+     def _curvature_velocity_limits(
+-        self,
+         trajectory_clcs,
+         s_min,
+         s_max,
+         a_lat_max,
+         curvature_epsilon=1e-9,
++        smoothing_distance=2.0,
+     ):
+@@ -3171,10 +3175,8 @@ class VPConstraintExtraction:
+         try:
+-            smoothing_distance = float(
+-                getattr(self, "_curvature_smoothing_distance", 2.0)
+-            )
+-            curvature_positions, curvature_profile = self._smoothed_curvature_profile(
++            curvature_positions, curvature_profile = VPConstraintExtraction._smoothed_curvature_profile(
+                 trajectory_clcs,
+-                smoothing_distance=smoothing_distance,
++                smoothing_distance=float(smoothing_distance),
+             )
+         except (AttributeError, TypeError, ValueError):

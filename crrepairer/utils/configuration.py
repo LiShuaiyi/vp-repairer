@@ -163,6 +163,16 @@ class RepairConfiguration(BaseConfiguration):
     use_mpr_derivative: bool = False
     use_dummy_tc: bool = False
     sat_solver_mode: str = "dpll"
+    # Experimental fixed-endpoint repair.  It keeps the full-horizon first
+    # and last state unchanged, removes the one-sided acceleration/deceleration
+    # bounds, and estimates predicate domains from intersected forward and
+    # backward reachable boxes in augmented (s, v, a) space.
+    bridge_mode: bool = False
+    bridge_fix_terminal_acceleration: bool = True
+    # Optional longitudinal tolerances around the recorded bridge endpoint.
+    # Zero preserves the corresponding original endpoint component exactly.
+    bridge_terminal_position_tolerance: float = 0.0
+    bridge_terminal_velocity_tolerance: float = 0.0
     # Acceleration repair can either preserve and extend the recorded path or
     # directly reuse the complete route-lane CLCS for timing/semantic ablation.
     extend_acceleration_reference_path: bool = True

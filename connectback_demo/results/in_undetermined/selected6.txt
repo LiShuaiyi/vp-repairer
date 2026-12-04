@@ -1,0 +1,6 @@
+in_tail|DEU_AachenBendplatz-1_163680_T-3699|10267
+paper_main|DEU_AachenFrankenburg-1_255300_T-5319|10465
+paper_main|DEU_AachenBendplatz-1_163680_T-3699|10267
+paper_main|DEU_AachenBendplatz-1_162278_T-2297|10179
+paper_main|DEU_AachenBendplatz-1_162279_T-2298|10179
+paper_hand_draft|DEU_AachenFrankenburg-1_255300_T-5319|10465

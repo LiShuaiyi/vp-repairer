@@ -1,0 +1,35 @@
+diff --git a/crrepairer/repairer/vp/constraints.py b/crrepairer/repairer/vp/constraints.py
+--- a/crrepairer/repairer/vp/constraints.py
++++ b/crrepairer/repairer/vp/constraints.py
+@@ -2845,10 +2845,25 @@ class VPConstraintExtraction:
+             state_index = min(start_idx + int(index) + 1, len(all_states) - 1)
+             lateral_offset = float(cl_trajectory_before[state_index][1])
+             for lane_cap, velocity_upper, velocity_coefficient in lane_constraints:
+-                cap_cartesian = lanelet_clcs.convert_to_cartesian_coords(
+-                    float(lane_cap), lateral_offset
+-                )
+-                cap_trajectory = trajectory_clcs.convert_to_curvilinear_coords(
+-                    float(cap_cartesian[0]), float(cap_cartesian[1])
+-                )[0]
++                try:
++                    cap_cartesian = lanelet_clcs.convert_to_cartesian_coords(
++                        float(lane_cap), lateral_offset
++                    )
++                except Exception:
++                    # The CLCS normal at the bound can have a narrower
++                    # projection domain than the ego's current lateral offset.
++                    # Longitudinal RG1 bounds are defined on the lane axis, so
++                    # the centerline point is the appropriate stable fallback.
++                    try:
++                        cap_cartesian = lanelet_clcs.convert_to_cartesian_coords(
++                            float(lane_cap), 0.0
++                        )
++                    except Exception:
++                        continue
++                try:
++                    cap_trajectory = trajectory_clcs.convert_to_curvilinear_coords(
++                        float(cap_cartesian[0]), float(cap_cartesian[1])
++                    )[0]
++                except Exception:
++                    continue
+                 coupled_constraints.append(

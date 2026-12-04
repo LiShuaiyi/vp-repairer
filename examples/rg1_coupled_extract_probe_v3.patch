@@ -1,0 +1,33 @@
+diff --git a/crrepairer/repairer/vp/constraints.py b/crrepairer/repairer/vp/constraints.py
+--- a/crrepairer/repairer/vp/constraints.py
++++ b/crrepairer/repairer/vp/constraints.py
+@@ -1448,6 +1448,28 @@ class VPConstraintExtraction:
+                         else:
+                             s_up, v_up = math.inf, math.inf
+-                    s_max_list.append(s_up)
++                    if (
++                        getattr(self, "_vp_repair_mode", "deceleration")
++                        == "deceleration"
++                        and math.isfinite(s_up)
++                        and math.isfinite(v_up)
++                    ):
++                        follow_vehicle = self.rule_monitor.world.vehicle_by_id(
++                            self.ego_vehicle.obstacle_id
++                        )
++                        follow_deceleration = abs(
++                            float(follow_vehicle.vehicle_param.get("a_min"))
++                        )
++                        reaction_time = float(
++                            follow_vehicle.vehicle_param.get("t_react")
++                        )
++                        velocity_coefficient = (
++                            reaction_time + float(v_up) / (2.0 * follow_deceleration)
++                        )
++                        self._rg1_safe_distance_lane_constraints.setdefault(
++                            idx, []
++                        ).append((float(s_up), float(v_up), velocity_coefficient))
++                    else:
++                        s_max_list.append(s_up)
+                     v_max_list.append(v_up)
+                 elif "lane" in prop.name and "same" in prop.name:
+                     if prop.alphabet.startswith("~"):

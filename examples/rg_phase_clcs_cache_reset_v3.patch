@@ -1,0 +1,24 @@
+diff --git a/crrepairer/repairer/vp_repairer.py b/crrepairer/repairer/vp_repairer.py
+--- a/crrepairer/repairer/vp_repairer.py
++++ b/crrepairer/repairer/vp_repairer.py
+@@ -145,14 +145,9 @@ class VPTrajectoryRepairer(
+     def _begin_vp_repair_phase(self, repair_mode):
+         """Start one independent SAT/domain search for a VP branch."""
+         self._vp_repair_mode = repair_mode
+-        if any(
+-            rule in self.config.repair.rules
+-            for rule in ("R_IN1", "R_IN3", "R_IN3_hand_draft", "R_IN4", "R_IN5")
+-        ):
+-            # Each phase owns its trajectory geometry and reachability caches.
+-            # Acceleration may route-extend a stopped trajectory; deceleration
+-            # reuses the same context for strict initial dynamics.
+-            self._shared_trajectory_clcs = None
+-            self._conflict_trajectory_interval_cache = {}
+-            self._acceleration_lp_template_cache = {}
+-            self._acceleration_curvature_cache = {}
++        # Each phase owns its trajectory geometry and reachability caches.
++        # RG2 acceleration can extend the recorded trajectory just like IN.
++        self._shared_trajectory_clcs = None
++        self._conflict_trajectory_interval_cache = {}
++        self._acceleration_lp_template_cache = {}
++        self._acceleration_curvature_cache = {}

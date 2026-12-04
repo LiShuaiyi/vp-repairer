@@ -1,0 +1,8 @@
+#### in4 DEU_AachenFrankenburg-1_206020_T-6039 
+#### in5 DEU_AachenFrankenburg-1_263760_T-3779 
+#### in5 DEU_AachenFrankenburg-1_252340_T-2359 
+#### in1 DEU_AachenBendplatz-1_75140_T-5159 
+#### in1 DEU_AachenBendplatz-1_155320_T-5339 
+#### in4 DEU_AachenBendplatz-1_83000_T-3019 
+#### in3 DEU_AachenFrankenburg-1_214320_T-4339 
+#### in3 DEU_AachenFrankenburg-1_201920_T-1939 

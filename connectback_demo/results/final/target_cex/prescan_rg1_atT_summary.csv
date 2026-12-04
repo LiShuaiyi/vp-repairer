@@ -1,0 +1,15 @@
+group,scenario_id,scenario_path,ego_id,rule,error,horizon,dt,tv,limits,onesided_success,guided_success,rejoin_at_end_success,attempt_count,case_wall_time
+rg1,DEU_LocationALower-14_168_T-1,,21,R_G1,,59,0.2,15,"[-8.0, 3.0, -10.0, 10.0, 50.8]",True,,False,2,5.7988505363464355
+rg1,DEU_LocationALower-12_24_T-1,,28,R_G1,,59,0.2,18,"[-8.0, 3.0, -10.0, 10.0, 50.8]",True,,False,2,6.5499372482299805
+rg1,DEU_LocationALower-33_5_T-1,,18,R_G1,,59,0.2,15,"[-8.0, 3.0, -10.0, 10.0, 50.8]",False,,False,2,4.958133220672607
+rg1,DEU_LocationALower-25_89_T-1,,23,R_G1,,59,0.2,26,"[-8.0, 3.0, -10.0, 10.0, 50.8]",False,,False,2,7.477787733078003
+rg1,DEU_LocationALower-34_114_T-1,,22,R_G1,,59,0.2,38,"[-8.0, 3.0, -10.0, 10.0, 50.8]",False,,False,2,5.50084376335144
+rg1,DEU_LocationALower-35_111_T-1,,14,R_G1,,59,0.2,23,"[-8.0, 3.0, -10.0, 10.0, 50.8]",True,,True,2,4.341108322143555
+rg1,DEU_LocationALower-38_171_T-1,,21,R_G1,,59,0.2,27,"[-8.0, 3.0, -10.0, 10.0, 50.8]",False,,False,2,5.667338132858276
+rg1,DEU_LocationALower-44_181_T-1,,17,R_G1,,59,0.2,41,"[-8.0, 3.0, -10.0, 10.0, 50.8]",False,,False,2,5.68769645690918
+rg1,DEU_LocationALower-44_119_T-1,,14,R_G1,,59,0.2,22,"[-8.0, 3.0, -10.0, 10.0, 50.8]",False,,False,2,4.679957389831543
+rg1,DEU_LocationALower-45_131_T-1,,16,R_G1,,59,0.2,6,"[-8.0, 3.0, -10.0, 10.0, 50.8]",True,,False,2,5.67352032661438
+rg1,DEU_LocationALower-52_175_T-1,,17,R_G1,,59,0.2,35,"[-8.0, 3.0, -10.0, 10.0, 50.8]",False,,False,2,4.998799800872803
+rg1,DEU_LocationALower-52_208_T-1,,7,R_G1,,59,0.2,42,"[-8.0, 3.0, -10.0, 10.0, 50.8]",False,,False,2,3.590791702270508
+rg1,DEU_LocationALower-55_164_T-1,,21,R_G1,,59,0.2,39,"[-8.0, 3.0, -10.0, 10.0, 50.8]",False,,False,2,5.07451605796814
+rg1,DEU_LocationALower-53_107_T-1,,26,R_G1,,59,0.2,7,"[-8.0, 3.0, -10.0, 10.0, 50.8]",True,,False,2,5.917611598968506

@@ -1473,29 +1473,106 @@ class SemanticINPredicateRegionBuilder:
         )
 
     def _turning_region_uncached(self, name: str) -> SemanticIntervalSet:
+        """Path progress at which the monitor's ego turning atom is true.
+
+        Monitor definition (``crmonitor`` ``PredTurningLeft``/``Right``/
+        ``PredGoingStraight``): the lanelets the ego *shape* occupies
+        (``lanelet_assignment``) contain a successor of that turn, and the
+        centre passes a lateral test against the incoming lane of the turn.
+        Successor lanelets of different turns overlap near the intersection
+        entry, so the atom can be true off the route's own successor (a car
+        going straight also occupies the left-turn lanelet there).  The route
+        alone is therefore no proof (the former ``boolean_nonactual_route``
+        shortcut certified false for atoms the nominal itself satisfies).
+
+        VP keeps the path, so the atom is a function of path progress only.
+        It is sampled with the repairer's own state construction (position on
+        the trajectory CLCS, its tangent orientation) and shape lanelet
+        assignment (``update_ego_vehicle``); the true runs become nominal
+        intervals widened/shrunk by the sample step, so a position between a
+        true and a false sample stays unknown.
+        """
         incoming = getattr(self.ego, "incoming_intersection", None)
         if incoming is None:
             return SemanticIntervalSet.unknown(f"{name}:no_incoming")
-        if name == "turning_right":
-            ids = incoming.successors_right
-        elif name == "turning_left":
-            ids = incoming.successors_left
-        elif name == "going_straight":
-            ids = incoming.successors_straight
-        else:
+        index = {"turning_right": 0, "going_straight": 1, "turning_left": 2}.get(name)
+        if index is None:
             return SemanticIntervalSet.unknown(f"turning:unsupported:{name}")
-        route_ids = set(self.ego.ref_path_lane.contained_lanelets)
-        selected_ids = route_ids.intersection(set(ids))
-        if selected_ids:
-            return self._lanelet_union_region(selected_ids, f"turning:{name}")
-
-        # IN turning+priority predicates are Boolean conjunctions.  On a
-        # fixed route which contains none of the selected turn's successor
-        # lanelets, the ego turning atom cannot become true merely by changing
-        # longitudinal progress.
-        return SemanticIntervalSet.empty(
-            f"turning:{name}:boolean_nonactual_route"
+        successors = set(
+            (incoming.successors_right, incoming.successors_straight, incoming.successors_left)[index]
         )
+        samples, step = self._turning_shape_samples()
+        if samples is None:
+            return SemanticIntervalSet.unknown(f"turning:{name}:samples_unavailable")
+        try:
+            lane = self.world.road_network.find_lanes_incoming_by_id(incoming.incoming_id)[index]
+        except Exception as exc:
+            return SemanticIntervalSet.unknown(f"turning:{name}:lane_error", error=type(exc).__name__)
+        intervals, run = [], None
+        for s, assigned, position in samples:
+            truth = False
+            if assigned & successors:
+                try:
+                    if index == 2:
+                        truth = lane.clcs_right.convert_to_curvilinear_coords(*position)[1] >= 0
+                    elif index == 0:
+                        truth = lane.clcs_left.convert_to_curvilinear_coords(*position)[1] <= 0
+                    else:
+                        d_left = lane.clcs_left.convert_to_curvilinear_coords(*position)[1]
+                        d_right = lane.clcs_right.convert_to_curvilinear_coords(*position)[1]
+                        truth = not (d_left > 0 or d_right < 0)
+                except Exception as exc:
+                    return SemanticIntervalSet.unknown(f"turning:{name}:lateral_error", error=type(exc).__name__)
+            if truth:
+                run = (run[0], s) if run is not None else (s, s)
+            elif run is not None:
+                intervals.append(run)
+                run = None
+        if run is not None:
+            intervals.append(run)
+        return SemanticIntervalSet.from_nominal(
+            intervals,
+            uncertainty=max(self.uncertainty, step),
+            source=f"turning:{name}:monitor_shape_samples",
+            diagnostics={"samples": len(samples), "step": step, "true_runs": len(intervals)},
+        )
+
+    def _turning_shape_samples(self):
+        """``[(progress, occupied successor lanelet ids, centre position)]``
+        along the VP path (shared by the three turning atoms), and the step.
+
+        Uses the case-level samples computed before the repair
+        (``precompute_turning_shape_samples``) when they belong to this path,
+        otherwise samples the reachable progress range here."""
+        cached = getattr(self, "_turning_shape_samples_cache", None)
+        if cached is not None:
+            return cached
+        result = (None, 0.0)
+        try:
+            step = _turning_sample_step()
+            repair_mode = getattr(self.repairer, "_vp_repair_mode", "deceleration")
+            offset = (
+                float(getattr(self.repairer, "_trajectory_clcs_lateral_offset", 0.0))
+                if repair_mode == "acceleration"
+                else 0.0
+            )
+            key = _turning_samples_key(self.repairer._get_states_with_initial(), offset, step)
+            pre = (getattr(self.repairer, "_turning_samples_precomputed", None) or {}).get(key)
+            if pre is not None:
+                result = (pre, step)
+            else:
+                bounds = [pair for pair in self.reachable_by_time.values()]
+                if bounds and step > 0.0:
+                    lower = min(float(pair[0]) for pair in bounds) - step
+                    upper = max(float(pair[1]) for pair in bounds) + step
+                    samples = _sample_turning_shapes(
+                        self.repairer, self.world, self.ego, self.trajectory_clcs, lower, upper, step, offset
+                    )
+                    result = (samples, step) if samples else (None, 0.0)
+        except Exception:
+            result = (None, 0.0)
+        self._turning_shape_samples_cache = result
+        return result
 
     def _lanelet_union_region(
         self, lanelet_ids: Iterable[int], source: str
@@ -1876,7 +1953,33 @@ class SemanticINPredicateRegionBuilder:
         target_id = (
             vehicle_ids[1] if vehicle_ids[0] == self.ego_id else vehicle_ids[0]
         )
-        region = self._same_lane_region(int(target_id), int(time_step))
+        coarse_region = self._same_lane_region(
+            int(target_id), int(time_step)
+        )
+        occupancy_region = self._same_lane_robustness_region(
+            int(target_id), int(time_step)
+        )
+        if coarse_region.complete and occupancy_region.complete:
+            # Both regions are sound outer covers of the same monitor
+            # predicate.  Their intersection is therefore also a sound, and
+            # usually much tighter, possible-true cover.  Retain the coarse
+            # region's eroded-polygon inner set because the occupancy-distance
+            # estimator intentionally certifies falsehood only.
+            region = SemanticIntervalSet(
+                inner_true=coarse_region.inner_true,
+                outer_true=self._intersect_interval_sets(
+                    coarse_region.outer_true,
+                    occupancy_region.outer_true,
+                ),
+                complete=True,
+                source="same_lane:combined_monitor_cover",
+                diagnostics={
+                    "coarse_source": coarse_region.source,
+                    "occupancy_source": occupancy_region.source,
+                },
+            )
+        else:
+            region = coarse_region
         domain = self._classify_region(region, reachable)
         return FramePredicateEstimate(domain, region.source, region=region)
 
@@ -2946,3 +3049,99 @@ __all__ = [
     "INSemanticRegionEstimator",
     "build_semantic_in_predicate_region_builder",
 ]
+
+
+def _turning_sample_step() -> float:
+    return float(os.environ.get("CRREPAIR_VP_TURNING_SAMPLE_STEP", "0.25"))
+
+
+def _turning_samples_key(all_states, offset: float, step: float):
+    """The samples depend only on the ego path (the states the trajectory CLCS
+    is built from), the lateral offset and the step."""
+    return (
+        tuple((int(st.time_step), round(float(st.position[0]), 9), round(float(st.position[1]), 9))
+              for st in all_states),
+        round(float(offset), 9),
+        float(step),
+    )
+
+
+def _sample_turning_shapes(repairer, world, ego, trajectory_clcs, lower, upper, step, offset):
+    """Ego shape placed along the VP path every ``step`` in ``[lower, upper]``
+    (repairer's own state construction); for each sample the occupied
+    successor lanelets of the ego's incoming intersection."""
+    network = world.road_network.lanelet_network
+    shape = ego.shape
+    # Only the successor lanelets of the incoming intersection matter for the
+    # turning atoms.  A sample whose centre is farther than the shape's
+    # circumradius from their bounding box cannot occupy any of them: skip the
+    # shape test there (exact, the atoms only use the successors).
+    near = None
+    successor_polygons = None
+    incoming = getattr(ego, "incoming_intersection", None)
+    if incoming is not None:
+        ids = (set(incoming.successors_left) | set(incoming.successors_straight)
+               | set(incoming.successors_right))
+        # ``find_lanelet_by_shape`` tests the (buffered) lanelet polygons of
+        # its STRtree for intersection with the shape; testing only the
+        # successors' polygons gives the same successor ids.
+        buffered = getattr(network, "_buffered_polygons", None)
+        if buffered is not None and all(int(i) in buffered for i in ids):
+            successor_polygons = [(int(i), buffered[int(i)]) for i in ids]
+        boxes = [network.find_lanelet_by_id(int(i)).polygon.shapely_object.bounds for i in ids]
+        radius = 0.5 * math.hypot(float(shape.length), float(shape.width)) + 1.0e-6
+        if boxes:
+            near = (min(b[0] for b in boxes) - radius, min(b[1] for b in boxes) - radius,
+                    max(b[2] for b in boxes) + radius, max(b[3] for b in boxes) + radius)
+    samples = []
+    for s in np.arange(lower, upper + 0.5 * step, step):
+        s = float(s)
+        try:
+            position = np.asarray(trajectory_clcs.convert_to_cartesian_coords(s, offset), dtype=float)
+        except Exception:
+            continue  # outside the CLCS domain: not on the VP path, hence unreachable
+        if near is not None and not (near[0] <= position[0] <= near[2] and near[1] <= position[1] <= near[3]):
+            samples.append((s, set(), (float(position[0]), float(position[1]))))
+            continue
+        orientation = repairer._orientation_from_trajectory_clcs(trajectory_clcs, s, fallback=0.0)
+        placed = shape.rotate_translate_local(position, orientation)
+        if successor_polygons is not None:
+            footprint = placed.shapely_object
+            occupied = {i for i, polygon in successor_polygons if polygon.intersects(footprint)}
+        else:
+            occupied = set(network.find_lanelet_by_shape(placed))
+        samples.append((s, occupied, (float(position[0]), float(position[1]))))
+    return samples
+
+
+def precompute_turning_shape_samples(repairer) -> bool:
+    """Case-level preprocessing before the repair (9.20): sample the turning
+    atoms' shape test along the whole ego path once and cache it on the
+    repairer, so no repair phase samples it again.  It depends only on the map,
+    the ego path and its shape.  The trajectory CLCS is built separately here
+    (same construction as the repair), so the repair's own CLCS time is
+    unchanged.  Returns whether samples were stored."""
+    all_states = repairer._get_states_with_initial()
+    step = _turning_sample_step()
+    world = repairer.rule_monitor.world
+    ego = world.vehicle_by_id(repairer.config.repair.ego_id)
+    missing = object()
+    flag = repairer.__dict__.get("_trajectory_clcs_preprocessed", missing)
+    try:
+        trajectory_clcs, ref_path = repairer._build_trajectory_clcs(all_states)
+    finally:  # the build sets this flag; leave the repairer as it was
+        if flag is missing:
+            repairer.__dict__.pop("_trajectory_clcs_preprocessed", None)
+        else:
+            repairer._trajectory_clcs_preprocessed = flag
+    s_values = [trajectory_clcs.convert_to_curvilinear_coords(float(p[0]), float(p[1]))[0]
+                for p in np.asarray(ref_path, dtype=float)[:, :2]]
+    lower, upper = min(s_values) - step, max(s_values) + step
+    samples = _sample_turning_shapes(repairer, world, ego, trajectory_clcs, lower, upper, step, 0.0)
+    if not samples:
+        return False
+    store = getattr(repairer, "_turning_samples_precomputed", None)
+    if store is None:
+        store = repairer._turning_samples_precomputed = {}
+    store[_turning_samples_key(all_states, 0.0, step)] = samples
+    return True

@@ -1,0 +1,11 @@
+diff --git a/crrepairer/repairer/vp/constraints.py b/crrepairer/repairer/vp/constraints.py
+--- a/crrepairer/repairer/vp/constraints.py
++++ b/crrepairer/repairer/vp/constraints.py
+@@ -1387,6 +1387,11 @@ class VPConstraintExtraction:
+         s_min = np.ones(horizon) * min(lane_start, lane_end)
+         s_max = np.ones(horizon) * max(lane_start, lane_end)
++        if getattr(self, "_vp_repair_mode", "deceleration") == "acceleration":
++            # The acceleration CLCS may extend beyond the recorded trajectory.
++            # Its original lane progress is not a physical planning bound.
++            s_max[:] = math.inf
+         v_min = np.zeros(horizon)

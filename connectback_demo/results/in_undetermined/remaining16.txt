@@ -1,0 +1,16 @@
+in_tail|DEU_AachenFrankenburg-1_184840_T-4859|10366
+in_tail|DEU_AachenFrankenburg-1_202240_T-2259|10200
+in_tail|DEU_AachenBendplatz-1_132900_T-2919_in5_safe_variant_02|10204
+in_tail|DEU_AachenBendplatz-1_163680_T-3699|10267
+paper_main|DEU_AachenBendplatz-1_144920_T-4939|10367
+paper_main|DEU_AachenBendplatz-1_91680_T-1699|10108
+paper_main|DEU_AachenFrankenburg-1_184840_T-4859|10366
+paper_main|DEU_AachenFrankenburg-1_202240_T-2259|10200
+paper_main|DEU_AachenFrankenburg-1_255300_T-5319|10465
+paper_main|DEU_AachenBendplatz-1_163680_T-3699|10267
+paper_main|DEU_AachenBendplatz-1_162278_T-2297|10179
+paper_main|DEU_AachenBendplatz-1_162279_T-2298|10179
+paper_main|DEU_AachenBendplatz-1_132900_T-2919_in5_safe_variant_02|10204
+paper_hand_draft|DEU_AachenFrankenburg-1_184840_T-4859|10366
+paper_hand_draft|DEU_AachenFrankenburg-1_202240_T-2259|10200
+paper_hand_draft|DEU_AachenFrankenburg-1_255300_T-5319|10465

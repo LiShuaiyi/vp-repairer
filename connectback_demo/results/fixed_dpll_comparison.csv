@@ -1,0 +1,12 @@
+cohort,group,cases,one_old,one_new,one_gained,one_lost,at_t_old,at_t_new,at_t_gained,at_t_lost,gained_from_undetermined,undetermined_old,undetermined_new,false_filter_new,errors_new
+original,rg1,76,73,73,0,0,26,26,0,0,0,6,6,0,0
+original,rg1_rg3,12,12,12,0,0,4,4,0,0,0,3,3,0,0
+original,rg2,44,44,44,0,0,44,44,0,0,0,0,0,0,0
+original,rg3,16,16,16,0,0,14,14,0,0,0,0,0,0,0
+original,all,148,145,145,0,0,88,88,0,0,0,9,9,0,0
+prescan,rg1_rg3,324,307,324,17,0,227,248,21,0,21,30,9,0,0
+prescan,rg2,14,14,14,0,0,14,14,0,0,0,0,0,0,0
+prescan,rg3,340,340,340,0,0,288,288,0,0,0,0,0,0,0
+prescan,all,678,661,678,17,0,529,550,21,0,21,30,9,0,0
+prescan_rg1,rg1,1053,1015,1015,0,0,464,464,0,0,0,52,52,0,0
+prescan_rg1,all,1053,1015,1015,0,0,464,464,0,0,0,52,52,0,0

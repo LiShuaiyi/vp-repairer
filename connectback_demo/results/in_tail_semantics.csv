@@ -1,0 +1,40 @@
+group,scenario_id,ego_id,error,horizon,future_steps,recording,frame0,extended_obstacles,added_obstacles,extension_steps,prefix_consistent,nominal_last_output_ok,nominal_tail_ok,nominal_tail_first_violation,at_t_ok
+in5,DEU_AachenFrankenburg-1_295880_T-5899_in5_safe_variant_32,10562,"no result: ['    raise RuntimeError(""ego track not found in the raw recordings"")', 'RuntimeError: ego track not found in the raw recordings']",,,,,,,,,,,,
+in5,DEU_AachenFrankenburg-1_295880_T-5899_in5_safe_variant_21,10562,"no result: ['    raise RuntimeError(""ego track not found in the raw recordings"")', 'RuntimeError: ego track not found in the raw recordings']",,,,,,,,,,,,
+in5,DEU_AachenFrankenburg-1_206020_T-6039,10462,,19,5,20,30100,23,2,5,True,True,True,,False
+in5,DEU_AachenFrankenburg-1_206020_T-6039_in5_safe_variant_06,10462,"no result: ['    raise RuntimeError(""ego track not found in the raw recordings"")', 'RuntimeError: ego track not found in the raw recordings']",,,,,,,,,,,,
+in3,DEU_AachenFrankenburg-1_206360_T-6379,10490,,19,5,20,31800,24,1,5,False,True,False,15,False
+in5,DEU_AachenBendplatz-1_121500_T-1519,10086,,19,5,12,7500,10,0,5,True,True,True,,False
+in5,DEU_AachenBendplatz-1_83820_T-3839,10288,,19,5,8,19100,11,0,5,True,True,True,,False
+in5,DEU_AachenBendplatz-1_13560_T-579,10037,,19,5,13,2800,10,0,5,True,True,True,,False
+in5,DEU_AachenFrankenburg-1_295880_T-5899,10562,,19,5,29,29400,37,0,5,True,True,True,,False
+in3,DEU_AachenFrankenburg-1_214320_T-4339,10381,,19,5,21,21600,28,0,5,True,True,True,,False
+in3,DEU_AachenFrankenburg-1_183920_T-3939,10289,,19,5,18,19600,20,2,5,True,True,True,,False
+in5,DEU_AachenBendplatz-1_131400_T-1419,10108,,19,5,13,7000,11,1,5,True,True,True,,False
+in5,DEU_AachenBendplatz-1_84280_T-4299_in5_safe_variant_16,10331,"no result: ['    raise RuntimeError(""ego track not found in the raw recordings"")', 'RuntimeError: ego track not found in the raw recordings']",,,,,,,,,,,,
+in5,DEU_AachenBendplatz-1_161740_T-1759,10135,,19,5,16,8700,6,0,5,True,True,True,,False
+in5,DEU_AachenBendplatz-1_83820_T-3839_in5_safe_variant_15,10288,"no result: ['    raise RuntimeError(""ego track not found in the raw recordings"")', 'RuntimeError: ego track not found in the raw recordings']",,,,,,,,,,,,
+in3,DEU_AachenFrankenburg-1_19980_T-999,10083,,19,5,19,4900,21,0,5,True,True,True,,False
+in5,DEU_AachenBendplatz-1_141560_T-1579,10095,recording ends: 2 of 5 steps,19,5,14,7800,14,1,2,,,,,
+in5,DEU_AachenBendplatz-1_84280_T-4299_in5_safe_variant_27,10331,"no result: ['    raise RuntimeError(""ego track not found in the raw recordings"")', 'RuntimeError: ego track not found in the raw recordings']",,,,,,,,,,,,
+in5,DEU_AachenFrankenburg-1_263760_T-3779,10333,,19,5,26,18800,33,1,5,True,True,True,,False
+in3,DEU_AachenFrankenburg-1_201920_T-1939,10185,,19,5,20,9600,16,0,5,True,True,True,,False
+in5,DEU_AachenBendplatz-1_83820_T-3839_in5_safe_variant_26,10288,"no result: ['    raise RuntimeError(""ego track not found in the raw recordings"")', 'RuntimeError: ego track not found in the raw recordings']",,,,,,,,,,,,
+in3,DEU_AachenFrankenburg-1_26540_T-559,10066,recording ends: 4 of 5 steps,19,5,26,2700,27,0,4,,,,,
+in5,DEU_AachenFrankenburg-1_252340_T-2359,10218,,19,5,25,11700,17,0,5,True,True,True,,False
+in3,DEU_AachenFrankenburg-1_294020_T-4039,10394,,19,5,29,20100,34,0,5,True,True,True,,False
+in3,DEU_AachenFrankenburg-1_231880_T-1899,10184,,19,5,23,9400,32,0,5,True,True,True,,False
+in3,DEU_AachenFrankenburg-1_291080_T-1099,10131,,19,5,29,5400,29,0,5,True,True,True,,False
+in5,DEU_AachenBendplatz-1_83820_T-3839_in5_safe_variant_37,10288,"no result: ['    raise RuntimeError(""ego track not found in the raw recordings"")', 'RuntimeError: ego track not found in the raw recordings']",,,,,,,,,,,,
+in4,DEU_AachenFrankenburg-1_232260_T-2279,10208,,19,5,23,11300,33,0,5,True,True,True,,False
+in4,DEU_AachenBendplatz-1_72340_T-2359,10096,,19,5,7,11700,10,0,5,True,True,True,,False
+in4,DEU_AachenBendplatz-1_83000_T-3019,10226,,19,5,8,15000,9,0,5,True,True,True,,False
+in4,DEU_AachenBendplatz-1_174300_T-4319,10316,recording ends: 0 of 5 steps,14,5,17,21500,0,0,0,,,,,
+in4,DEU_AachenBendplatz-1_93620_T-3639,10217,,19,5,9,18100,8,0,5,True,True,True,,False
+in4,DEU_AachenFrankenburg-1_206020_T-6039,10462,,19,5,20,30100,23,2,5,True,True,True,,False
+in5,DEU_AAH1-2_7900_T-1049_in5_variant_06,10020,"no result: ['    raise RuntimeError(""ego track not found in the raw recordings"")', 'RuntimeError: ego track not found in the raw recordings']",,,,,,,,,,,,
+in4,DEU_AachenBendplatz-1_151160_T-1179,10079,,19,5,15,5800,14,1,5,True,True,True,,False
+in5,DEU_AAH1-2_7900_T-1049_in5_variant_07,10020,"no result: ['    raise RuntimeError(""ego track not found in the raw recordings"")', 'RuntimeError: ego track not found in the raw recordings']",,,,,,,,,,,,
+in5,DEU_AAH1-2_7900_T-1049_in5_variant_09,10020,"no result: ['    raise RuntimeError(""ego track not found in the raw recordings"")', 'RuntimeError: ego track not found in the raw recordings']",,,,,,,,,,,,
+in4,DEU_AachenBendplatz-1_92340_T-2359,10140,,19,5,9,11700,9,0,5,True,True,True,,False
+in4,DEU_AachenBendplatz-1_15160_T-179,10016,,19,5,15,800,8,0,5,True,True,True,,False

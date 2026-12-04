@@ -1,0 +1,5 @@
+cohort,group,scenario_id,ego_id,rule,tv,other,rob_first_negative,tv_changed_by_patch
+prescan_rg1,rg1,DEU_LocationALower-55_164_T-1,21,R_G1,39,22,41,False
+prescan_rg1,rg1,DEU_LocationALower-56_86_T-1,16,R_G1,33,17,34,False
+prescan_rg1,rg1,DEU_LocationALower-57_80_T-1,12,R_G1,33,13,35,False
+original,rg1,DEU_LocationALower-29_192_T-1,9,R_G1,40,10,41,False

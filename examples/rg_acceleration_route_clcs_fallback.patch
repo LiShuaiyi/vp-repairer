@@ -1,0 +1,10 @@
+diff --git a/crrepairer/repairer/vp/trajectory_context.py b/crrepairer/repairer/vp/trajectory_context.py
+--- a/crrepairer/repairer/vp/trajectory_context.py
++++ b/crrepairer/repairer/vp/trajectory_context.py
+@@ -321,10 +321,7 @@ class VPTrajectoryRepairer(
+-        world_ego = self.rule_monitor.world.vehicle_by_id(
+-            self.config.repair.ego_id
+-        )
+-        route_clcs = world_ego.ref_path_lane.clcs
++        route_clcs = self._get_vp_lanelet_clcs()
+         projected = np.asarray(

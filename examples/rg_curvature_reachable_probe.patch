@@ -1,0 +1,18 @@
+diff --git a/crrepairer/repairer/vp/constraints.py b/crrepairer/repairer/vp/constraints.py
+--- a/crrepairer/repairer/vp/constraints.py
++++ b/crrepairer/repairer/vp/constraints.py
+@@ -2840,15 +2840,7 @@ class VPConstraintExtraction:
+-            elif repair_mode == "deceleration" and any(
+-                rule in self.config.repair.rules
+-                for rule in (
+-                    "R_IN1",
+-                    "R_IN3",
+-                    "R_IN3_hand_draft",
+-                    "R_IN4",
+-                    "R_IN5",
+-                )
+-            ):
++            elif repair_mode == "deceleration":
+                 reachable_s_min, reachable_s_max = (
+                     self._longitudinal_reachable_s_intervals(
+                         all_states,

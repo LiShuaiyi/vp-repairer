@@ -1,0 +1,6 @@
+rule,cases,one,one_fixed,rejoin,rejoin_fixed,fail,filtered_poly,undetermined_poly,fail_fixed,filtered_poly_fixed,undetermined_poly_fixed,wrongly_filtered
+RG1,1125,1096,1096,495,495,630,610,20,630,610,20,0
+RG1+RG3,336,336,336,252,252,84,74,10,84,74,10,0
+RG2,58,58,58,58,58,0,0,0,0,0,0,0
+RG3,356,356,356,302,302,54,54,0,54,54,0,0
+total,1875,1846,1846,1107,1107,768,738,30,768,738,30,0

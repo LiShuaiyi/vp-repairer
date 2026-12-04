@@ -1,0 +1,56 @@
+diff --git a/crrepairer/repairer/vp/constraints.py b/crrepairer/repairer/vp/constraints.py
+--- a/crrepairer/repairer/vp/constraints.py
++++ b/crrepairer/repairer/vp/constraints.py
+@@ -2659,18 +2659,14 @@ class VPConstraintExtraction:
+     def _rg1_safe_distance_lead_ids(self, time_step):
+-        """Return RG1 antecedent-active leads when the selected lead is stale.
++        """Return every lead whose RG1 implication antecedent is active.
+ 
+-        The monitor reports one ``other_id`` for the minimum rule robustness.
+-        In multi-vehicle RG1 scenarios that vehicle can nevertheless have a
+-        false implication antecedent at every frame, while another vehicle is
+-        the actual front vehicle requiring the safe-distance constraint.  Keep
+-        the legacy selected-lead behavior whenever that lead is ever active;
+-        this narrowly fixes only the stale-selection case.
++        The quantified monitor reports only the vehicle producing the original
++        minimum robustness.  After VP changes the ego progress, a different
++        front vehicle can become the minimum.  Constraining only ``other_id``
++        therefore does not represent the universal RG1 formula.  The strictest
++        bound among all active leads is selected by the caller for each frame.
+ 
+-        ``None`` means use the legacy selected ``other_id``.  An empty tuple
+-        means that no lead activates the RG1 antecedent at this frame.
++        ``None`` is reserved for non-RG1 formulas.  An empty tuple means that
++        no lead activates the RG1 antecedent at this frame.
+         """
+         if list(getattr(self.config.repair, "rules", ())) != ["R_G1"]:
+             return None
+@@ -2709,10 +2705,6 @@ class VPConstraintExtraction:
+                         ):
+                             active_by_index.setdefault(index, []).append(candidate_id)
+ 
+-                selected_lead_is_active = any(
+-                    monitor.other_id in lead_ids
+-                    for lead_ids in active_by_index.values()
+-                )
+                 cache = {
+                     "key": cache_key,
+-                    "selected_lead_is_active": selected_lead_is_active,
+                     "active_by_index": {
+                         index: tuple(sorted(lead_ids))
+                         for index, lead_ids in active_by_index.items()
+@@ -2722,14 +2714,11 @@ class VPConstraintExtraction:
+             except (AttributeError, IndexError, KeyError, TypeError, ValueError):
+                 cache = {
+                     "key": cache_key,
+-                    "selected_lead_is_active": True,
+-                    "active_by_index": {},
++                    "active_by_index": None,
+                 }
+             self._rg1_safe_distance_lead_cache = cache
+ 
+-        if cache["selected_lead_is_active"]:
++        if cache["active_by_index"] is None:
+             return None
+         relative_step = int(time_step - monitor.start_time_step)
+         return cache["active_by_index"].get(relative_step, ())

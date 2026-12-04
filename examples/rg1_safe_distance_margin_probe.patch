@@ -1,0 +1,12 @@
+diff --git a/crrepairer/repairer/vp/constraints.py b/crrepairer/repairer/vp/constraints.py
+--- a/crrepairer/repairer/vp/constraints.py
++++ b/crrepairer/repairer/vp/constraints.py
+@@ -2581,7 +2581,7 @@ class VPConstraintExtraction:
+         lead_id,
+         follow_id,
+         follow_velocity,
+-        delta_s=0.0,
++        delta_s=0.01,
+     ):
+         def calculate_safe_distance(v_follow, v_lead, a_min_lead, a_min_follow, t_react_follow):
+             return (

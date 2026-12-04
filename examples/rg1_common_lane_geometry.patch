@@ -1,0 +1,58 @@
+diff --git a/crrepairer/repairer/vp/constraints.py b/crrepairer/repairer/vp/constraints.py
+--- a/crrepairer/repairer/vp/constraints.py
++++ b/crrepairer/repairer/vp/constraints.py
+@@ -2636,18 +2636,38 @@ class VPConstraintExtraction:
+             t_react_follow,
+         )
+-        lead_rear_s = vehicle_lead.rear_s(time_step)
+-        follow_front_s = vehicle_follow.front_s(time_step)
+-        follow_center_s = lanelet_clcs.convert_to_curvilinear_coords(
+-            vehicle_follow.states_cr[time_step].position[0],
+-            vehicle_follow.states_cr[time_step].position[1],
+-        )[0]
+-        if lead_rear_s is None:
+-            lead_rear_s = lanelet_clcs.convert_to_curvilinear_coords(
+-                vehicle_lead.states_cr[time_step].position[0],
+-                vehicle_lead.states_cr[time_step].position[1],
+-            )[0] - vehicle_lead.shape.length / 2.0
+-        if follow_front_s is None:
+-            front_extent = vehicle_follow.shape.length / 2.0
+-        else:
+-            front_extent = max(0.0, float(follow_front_s) - float(follow_center_s))
++
++        def occupancy_s_extrema(vehicle):
++            state = vehicle.states_cr[time_step]
++            occupancy = vehicle.shape.rotate_translate_local(
++                state.position, state.orientation
++            )
++            projected = []
++            for vertex in np.asarray(occupancy.vertices[:-1], dtype=float):
++                try:
++                    projected.append(
++                        float(
++                            lanelet_clcs.convert_to_curvilinear_coords(
++                                float(vertex[0]), float(vertex[1])
++                            )[0]
++                        )
++                    )
++                except ValueError:
++                    continue
++            if not projected:
++                return None
++            return min(projected), max(projected)
++
++        # All vehicles must use one common longitudinal axis here.  A
++        # vehicle's monitor ``rear_s`` may belong to a different lane segment
++        # and therefore cannot be converted as a scalar in ``lanelet_clcs``.
++        lead_extrema = occupancy_s_extrema(vehicle_lead)
++        follow_extrema = occupancy_s_extrema(vehicle_follow)
++        if lead_extrema is None or follow_extrema is None:
++            return math.inf, math.inf
++        lead_rear_s = lead_extrema[0]
++        follow_center_s = lanelet_clcs.convert_to_curvilinear_coords(
++            float(vehicle_follow.states_cr[time_step].position[0]),
++            float(vehicle_follow.states_cr[time_step].position[1]),
++        )[0]
++        front_extent = max(0.0, follow_extrema[1] - float(follow_center_s))
+         s = float(lead_rear_s) - safe_distance - front_extent - delta_s
+         return s, follow_velocity

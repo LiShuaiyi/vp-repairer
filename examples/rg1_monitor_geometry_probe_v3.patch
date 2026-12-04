@@ -1,0 +1,35 @@
+diff --git a/crrepairer/repairer/vp/constraints.py b/crrepairer/repairer/vp/constraints.py
+--- a/crrepairer/repairer/vp/constraints.py
++++ b/crrepairer/repairer/vp/constraints.py
+@@ -2619,7 +2619,6 @@ class VPConstraintExtraction:
+ 
+         vehicle_follow = world.vehicle_by_id(follow_id)
+         vehicle_lead = world.vehicle_by_id(lead_id)
+-        follow_length = vehicle_follow.shape.length
+         if not self._vehicle_has_valid_time_step(vehicle_lead, time_step):
+             return math.inf, math.inf
+         if vehicle_lead.get_lane(time_step) is None:
+@@ -2638,7 +2637,17 @@ class VPConstraintExtraction:
+-        lead_rear_s = lanelet_clcs.convert_to_curvilinear_coords(
+-            vehicle_lead.states_cr[time_step].position[0],
+-            vehicle_lead.states_cr[time_step].position[1],
+-        )[0]
+-        lead_rear_s = lead_rear_s - vehicle_lead.shape.length / 2
+-        s = lead_rear_s - safe_distance - follow_length / 2.0 - delta_s
++        lead_rear_s = vehicle_lead.rear_s(time_step)
++        follow_front_s = vehicle_follow.front_s(time_step)
++        follow_center_s = lanelet_clcs.convert_to_curvilinear_coords(
++            vehicle_follow.states_cr[time_step].position[0],
++            vehicle_follow.states_cr[time_step].position[1],
++        )[0]
++        if lead_rear_s is None:
++            lead_rear_s = lanelet_clcs.convert_to_curvilinear_coords(
++                vehicle_lead.states_cr[time_step].position[0],
++                vehicle_lead.states_cr[time_step].position[1],
++            )[0] - vehicle_lead.shape.length / 2.0
++        if follow_front_s is None:
++            front_extent = vehicle_follow.shape.length / 2.0
++        else:
++            front_extent = max(0.0, float(follow_front_s) - float(follow_center_s))
++        s = float(lead_rear_s) - safe_distance - front_extent - delta_s
+         return s, follow_velocity

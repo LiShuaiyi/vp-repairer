@@ -1,0 +1,19 @@
+cohort,group,scenario_id,ego_id,monitor_tv,check_step,no_shift_step,reason
+screened,in3,DEU_AachenFrankenburg-1_294020_T-4039,10394,7.0,9,9.0,CNF never false with the code's proposition indexing
+screened,in3,DEU_AachenFrankenburg-1_291080_T-1099,10131,4.0,6,6.0,CNF never false with the code's proposition indexing
+screened,in5,DEU_AachenFrankenburg-1_295880_T-5899,10562,3.0,5,5.0,CNF never false with the code's proposition indexing
+screened,in3,DEU_AachenFrankenburg-1_26540_T-559,10066,12.0,12,12.0,CNF never false with the code's proposition indexing
+screened,in3,DEU_AachenFrankenburg-1_231880_T-1899,10184,3.0,5,5.0,CNF never false with the code's proposition indexing
+screened,in5,DEU_AachenFrankenburg-1_252340_T-2359,10218,9.0,11,11.0,CNF never false with the code's proposition indexing
+screened,in5,DEU_AachenBendplatz-1_131400_T-1419,10108,13.0,15,,CNF never false with the code's proposition indexing
+screened,in3,DEU_AachenFrankenburg-1_19980_T-999,10083,9.0,9,9.0,CNF never false with the code's proposition indexing
+screened,in3,DEU_AachenFrankenburg-1_201920_T-1939,10185,1.0,5,5.0,CNF never false with the code's proposition indexing
+screened,in3,DEU_AachenFrankenburg-1_214320_T-4339,10381,2.0,5,5.0,CNF never false with the code's proposition indexing
+screened,in4,DEU_AachenFrankenburg-1_206020_T-6039,10462,5.0,7,7.0,CNF never false with the code's proposition indexing
+screened,in4,DEU_AachenFrankenburg-1_232260_T-2279,10208,5.0,7,7.0,CNF never false with the code's proposition indexing
+screened,in4,DEU_AachenBendplatz-1_15160_T-179,10016,9.0,11,11.0,CNF never false with the code's proposition indexing
+screened,in4,DEU_AachenBendplatz-1_72340_T-2359,10096,9.0,11,11.0,CNF never false with the code's proposition indexing
+tail_violation,in3,DEU_AachenFrankenburg-1_213160_T-3179,10295,inf,18,18.0,CNF never false with the code's proposition indexing
+tail_violation,in3,DEU_AachenFrankenburg-1_216200_T-6219,10547,inf,16,,CNF never false with the code's proposition indexing
+tail_violation,in3,DEU_AachenFrankenburg-1_22140_T-159,10039,inf,16,,CNF never false with the code's proposition indexing
+tail_violation,in4,DEU_AachenBendplatz-1_151840_T-1859,10123,9.0,15,15.0,CNF never false with the code's proposition indexing

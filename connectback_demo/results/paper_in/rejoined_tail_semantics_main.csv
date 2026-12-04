@@ -1,0 +1,19 @@
+group,scenario_id,ego_id,error,horizon,future_steps,recording,frame0,extended_obstacles,added_obstacles,extension_steps,prefix_consistent,nominal_last_output_ok,nominal_tail_ok,nominal_tail_first_violation,at_t_ok,repaired_tail_ok,repaired_full_ok
+in1,DEU_AachenBendplatz-1_102260_T-2279,10142,no future operator,17,0,,,,,,,,,,,,
+in1,DEU_AachenBendplatz-1_73340_T-3359,10133,no future operator,17,0,,,,,,,,,,,,
+in1,DEU_AachenBendplatz-1_155315_T-5334,10335,no future operator,19,0,,,,,,,,,,,,
+in1,DEU_AachenBendplatz-1_155316_T-5335,10335,no future operator,19,0,,,,,,,,,,,,
+in1,DEU_AachenBendplatz-1_155317_T-5336,10335,no future operator,19,0,,,,,,,,,,,,
+in1,DEU_AachenBendplatz-1_155318_T-5337,10335,no future operator,19,0,,,,,,,,,,,,
+in1,DEU_AachenBendplatz-1_155321_T-5340,10335,no future operator,19,0,,,,,,,,,,,,
+in1,DEU_AachenBendplatz-1_155322_T-5341,10335,no future operator,19,0,,,,,,,,,,,,
+in1,DEU_AachenBendplatz-1_155323_T-5342,10335,no future operator,19,0,,,,,,,,,,,,
+in1,DEU_AachenBendplatz-1_124699_T-4718,10320,no future operator,19,0,,,,,,,,,,,,
+in1,DEU_AachenBendplatz-1_155319_T-5338,10335,no future operator,19,0,,,,,,,,,,,,
+in1,DEU_AachenBendplatz-1_124701_T-4720,10320,no future operator,19,0,,,,,,,,,,,,
+in5,DEU_AachenBendplatz-1_141560_T-1579,10095,recording ends: 2 of 5 steps,19,5,14,7800,14,1,2,,,,,,,
+in5,DEU_AachenBendplatz-1_141555_T-1574,10095,,19,5,14,7775,12,2,5,True,True,True,,True,True,True
+in3,DEU_AachenFrankenburg-1_281720_T-1739,10161,,19,5,28,8600,30,0,5,True,True,True,,True,True,True
+in5,DEU_AachenBendplatz-1_141556_T-1575,10095,,19,5,14,7780,12,2,5,True,True,True,,True,True,True
+in5,DEU_AachenBendplatz-1_141557_T-1576,10095,,19,5,14,7785,13,1,5,True,True,True,,True,True,True
+in5,DEU_AachenBendplatz-1_141558_T-1577,10095,recording ends: 4 of 5 steps,19,5,14,7790,14,0,4,,,,,,,

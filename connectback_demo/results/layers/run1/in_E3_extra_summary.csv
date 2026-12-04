@@ -1,0 +1,5 @@
+group,scenario_id,scenario_path,ego_id,rule,error,horizon,dt,tv,limits,guided_success,rejoin_at_end_success,attempt_count,case_wall_time
+in1,DEU_AachenBendplatz-1_124700_T-4719,/data_linux/Lab/commonroad-repairer-vp-demo-connectback/scenarios/experiment_scenarios/ind_2024/DEU_AachenBendplatz-1_124700_T-4719.xml,10320,R_IN1,,19,0.2,2,"[-8.0, 3.0, -10.0, 10.0, 50.8]",,False,1,1.0499267578125
+in1,DEU_AachenBendplatz-1_132600_T-2619,/data_linux/Lab/commonroad-repairer-vp-demo-connectback/scenarios/experiment_scenarios/ind_2024/DEU_AachenBendplatz-1_132600_T-2619.xml,10185,R_IN1,,19,0.2,7,"[-8.0, 3.0, -10.0, 10.0, 50.8]",,False,1,1.992868423461914
+in1,DEU_AachenBendplatz-1_132180_T-2199,/data_linux/Lab/commonroad-repairer-vp-demo-connectback/scenarios/experiment_scenarios/ind_2024/DEU_AachenBendplatz-1_132180_T-2199.xml,10158,R_IN1,,19,0.2,9,"[-8.0, 3.0, -10.0, 10.0, 50.8]",,False,1,1.8552742004394531
+in4,DEU_AachenBendplatz-1_151160_T-1179,/data_linux/Lab/commonroad-repairer-vp-demo-connectback/scenarios/experiment_scenarios/ind_converter_2026/DEU_AachenBendplatz-1_151160_T-1179.xml,10079,R_IN4,,19,0.2,9,"[-8.0, 3.0, -10.0, 10.0, 50.8]",,False,1,9.060672044754028

@@ -1,6 +1,7 @@
 """LP solving and repaired-trajectory construction for velocity planning."""
 
 import math
+import os
 from typing import List
 
 import numpy as np
@@ -505,6 +506,7 @@ class VPOptimization:
         initial_s=None,
         initial_v=None,
         initial_a=None,
+        terminal_a=None,
     ):
         if repair_mode == "acceleration":
             return self._solve_acceleration_velocity_planning_lp_cached(
@@ -545,6 +547,7 @@ class VPOptimization:
             initial_s=initial_s,
             initial_v=initial_v,
             initial_a=initial_a,
+            terminal_a=terminal_a,
         )
 
     def _solve_velocity_planning_lp_uncached(
@@ -567,6 +570,7 @@ class VPOptimization:
         initial_s=None,
         initial_v=None,
         initial_a=None,
+        terminal_a=None,
     ):
         """Solve the longitudinal LP under position, velocity, acceleration, and jerk bounds."""
         s_hat = np.asarray(s_hat, dtype=float)
@@ -579,7 +583,7 @@ class VPOptimization:
         T = len(s_hat)
         n_s = T
         n_v = T
-        use_reference_deviation = repair_mode == "acceleration"
+        use_reference_deviation = repair_mode in {"acceleration", "bridge"}
         n_delta_s = T if use_reference_deviation else 0
         n_delta_acceleration = T if use_reference_deviation else 0
         # One auxiliary covers the transition from the fixed acceleration at
@@ -654,11 +658,27 @@ class VPOptimization:
             A_eq.append(row)
             b_eq.append(float(v0))
 
+        if terminal_a is not None and T:
+            row = np.zeros(n_x)
+            row[v_idx(T - 1)] = 1.0
+            if T >= 2:
+                row[v_idx(T - 2)] = -1.0
+                terminal_rhs = float(terminal_a) * dt
+            elif initial_v is not None:
+                terminal_rhs = float(initial_v) + float(terminal_a) * dt
+            else:
+                raise ValueError(
+                    "A one-step bridge requires the fixed initial velocity."
+                )
+            A_eq.append(row)
+            b_eq.append(terminal_rhs)
+
         A_eq = np.array(A_eq) if A_eq else None
         b_eq = np.array(b_eq) if b_eq else None
 
         A_ub = []
         b_ub = []
+        coupled_constraint_rows = []
         for time_index, velocity_coefficient, upper_bound in getattr(
             self, "_vp_coupled_sv_upper_constraints", ()
         ):
@@ -669,6 +689,7 @@ class VPOptimization:
             row[v_idx(int(time_index))] = float(velocity_coefficient)
             A_ub.append(row)
             b_ub.append(float(upper_bound))
+            coupled_constraint_rows.append(int(time_index))
         if initial_v is not None and T:
             row = np.zeros(n_x)
             row[v_idx(0)] = 1.0
@@ -707,6 +728,29 @@ class VPOptimization:
             row[v_idx(t)] = 1.0
             A_ub.append(row)
             b_ub.append(-amin * dt)
+
+        # Predicate-derived acceleration bounds are frame-local.  In
+        # particular, RG2 may require ``not brakes_abruptly`` only while the
+        # implication consequent is false; later transitions remain governed
+        # by the physical acceleration limits and can reconnect to a fixed
+        # bridge endpoint.
+        for t, acceleration_lower in sorted(
+            getattr(self, "_vp_step_acceleration_lower_constraints", {}).items()
+        ):
+            t = int(t)
+            if not 0 <= t < T:
+                continue
+            row = np.zeros(n_x)
+            row[v_idx(t)] = -1.0
+            if t == 0:
+                if initial_v is None:
+                    continue
+                rhs = -float(initial_v) - float(acceleration_lower) * dt
+            else:
+                row[v_idx(t - 1)] = 1.0
+                rhs = -float(acceleration_lower) * dt
+            A_ub.append(row)
+            b_ub.append(rhs)
 
         for t in range(T - 2):
             row = np.zeros(n_x)
@@ -823,6 +867,9 @@ class VPOptimization:
             elif repair_mode == "acceleration":
                 lb = max(smin[t], s_hat[t])
                 ub = smax[t]
+            elif repair_mode == "bridge":
+                lb = smin[t]
+                ub = smax[t]
             else:
                 raise ValueError(f"Unsupported VP repair mode: {repair_mode!r}")
             if lb > ub:
@@ -850,6 +897,9 @@ class VPOptimization:
                 ub = min(vmax[t], v_hat[t])
             elif repair_mode == "acceleration":
                 lb = max(vmin[t], v_hat[t])
+                ub = vmax[t]
+            elif repair_mode == "bridge":
+                lb = vmin[t]
                 ub = vmax[t]
             else:
                 raise ValueError(f"Unsupported VP repair mode: {repair_mode!r}")
@@ -886,6 +936,195 @@ class VPOptimization:
             method="highs",
         )
         if not result.success:
+            if (
+                coupled_constraint_rows
+                and (
+                    os.environ.get("CRREPAIR_VP_PREDICATE_DEBUG")
+                    or os.environ.get("CRREPAIR_VP_FEASIBILITY_DEBUG")
+                )
+            ):
+                coupled_count = len(coupled_constraint_rows)
+                base_result = linprog(
+                    c=c,
+                    A_ub=A_ub[coupled_count:],
+                    b_ub=b_ub[coupled_count:],
+                    A_eq=A_eq,
+                    b_eq=b_eq,
+                    bounds=bounds,
+                    method="highs",
+                )
+                first_infeasible_time = None
+                if base_result.success:
+                    for row_count, time_index in enumerate(
+                        coupled_constraint_rows, start=1
+                    ):
+                        next_time_index = (
+                            coupled_constraint_rows[row_count]
+                            if row_count < coupled_count
+                            else None
+                        )
+                        if next_time_index == time_index:
+                            continue
+                        prefix_result = linprog(
+                            c=c,
+                            A_ub=np.vstack(
+                                (
+                                    A_ub[:row_count],
+                                    A_ub[coupled_count:],
+                                )
+                            ),
+                            b_ub=np.concatenate(
+                                (
+                                    b_ub[:row_count],
+                                    b_ub[coupled_count:],
+                                )
+                            ),
+                            A_eq=A_eq,
+                            b_eq=b_eq,
+                            bounds=bounds,
+                            method="highs",
+                        )
+                        if not prefix_result.success:
+                            first_infeasible_time = int(time_index)
+                            break
+                print(
+                    "* \t<VPRepairer>: coupled safe-distance feasibility "
+                    f"diagnostic: rows={coupled_count}, "
+                    f"base_without_safe_distance={base_result.success}, "
+                    f"first_infeasible_lp_index={first_infeasible_time}"
+                )
+                if base_result.success and first_infeasible_time is not None:
+                    first_row = coupled_constraint_rows.index(
+                        first_infeasible_time
+                    )
+                    conditioned_A_ub = np.vstack(
+                        (
+                            A_ub[:first_row],
+                            A_ub[coupled_count:],
+                        )
+                    )
+                    conditioned_b_ub = np.concatenate(
+                        (
+                            b_ub[:first_row],
+                            b_ub[coupled_count:],
+                        )
+                    )
+                    conditioned_ranges = {}
+                    for label, variable_index in (
+                        ("s", s_idx(first_infeasible_time)),
+                        ("v", v_idx(first_infeasible_time)),
+                    ):
+                        objective = np.zeros(n_x)
+                        objective[variable_index] = 1.0
+                        lower_result = linprog(
+                            c=objective,
+                            A_ub=conditioned_A_ub,
+                            b_ub=conditioned_b_ub,
+                            A_eq=A_eq,
+                            b_eq=b_eq,
+                            bounds=bounds,
+                            method="highs",
+                        )
+                        upper_result = linprog(
+                            c=-objective,
+                            A_ub=conditioned_A_ub,
+                            b_ub=conditioned_b_ub,
+                            A_eq=A_eq,
+                            b_eq=b_eq,
+                            bounds=bounds,
+                            method="highs",
+                        )
+                        if lower_result.success and upper_result.success:
+                            conditioned_ranges[label] = (
+                                float(lower_result.fun),
+                                float(-upper_result.fun),
+                            )
+                    print(
+                        "* \t<VPRepairer>: bridge range conditioned on prior "
+                        "safe-distance rows = "
+                        f"time_index={first_infeasible_time}, "
+                        f"ranges={conditioned_ranges}"
+                    )
+                    if "s" in conditioned_ranges:
+                        try:
+                            builder, _ = self._ensure_semantic_in_region_builder()
+                            absolute_step = int(
+                                time_offset + first_infeasible_time
+                            )
+                            ego_id = int(self.ego_vehicle.obstacle_id)
+                            other_id = int(self.rule_monitor.other_id)
+                            conditioned_predicates = {}
+                            for proposition in self.sat_solver._prop_nodes:
+                                for predicate in getattr(
+                                    proposition, "children", ()
+                                ):
+                                    evaluator = getattr(
+                                        predicate, "evaluator", None
+                                    )
+                                    names = (
+                                        getattr(predicate, "base_name", ""),
+                                        getattr(predicate, "name", ""),
+                                        getattr(
+                                            evaluator, "predicate_name", ""
+                                        ),
+                                    )
+                                    name = next(
+                                        (
+                                            str(candidate)
+                                            for candidate in names
+                                            if any(
+                                                token in str(candidate).lower()
+                                                for token in (
+                                                    "in_front_of",
+                                                    "in_same_lane",
+                                                )
+                                            )
+                                        ),
+                                        "",
+                                    )
+                                    if not name:
+                                        continue
+                                    estimate = builder.estimate_frame(
+                                        evaluator,
+                                        name,
+                                        absolute_step,
+                                        vehicle_ids=(ego_id, other_id),
+                                        reachable=conditioned_ranges["s"],
+                                    )
+                                    conditioned_predicates[name] = tuple(
+                                        sorted(estimate.domain)
+                                    )
+                                    region = getattr(estimate, "region", None)
+                                    if region is not None:
+                                        conditioned_predicates[
+                                            f"{name}:outer_true"
+                                        ] = tuple(
+                                            (
+                                                float(interval.lower),
+                                                float(interval.upper),
+                                            )
+                                            for interval in region.outer_true
+                                        )
+                                        conditioned_predicates[
+                                            f"{name}:inner_true"
+                                        ] = tuple(
+                                            (
+                                                float(interval.lower),
+                                                float(interval.upper),
+                                            )
+                                            for interval in region.inner_true
+                                        )
+                            print(
+                                "* \t<VPRepairer>: conditioned RG1 predicate "
+                                f"domains at time_step={absolute_step}: "
+                                f"{conditioned_predicates}"
+                            )
+                        except Exception as exc:
+                            print(
+                                "* \t<VPRepairer>: conditioned RG1 predicate "
+                                "diagnostic failed: "
+                                f"{type(exc).__name__}: {exc}"
+                            )
             raise RuntimeError(f"LP failed: {result.message}")
 
         if use_reference_deviation and (n_delta_acceleration or n_delta_jerk):
@@ -988,6 +1227,57 @@ class VPOptimization:
                     acceleration=acceleration,
                 )
             )
+
+        if (
+            getattr(self, "_vp_repair_mode", "deceleration") == "bridge"
+            and repaired_state_list
+        ):
+            position_tolerance = max(
+                0.0,
+                float(
+                    getattr(
+                        self.config.repair,
+                        "bridge_terminal_position_tolerance",
+                        0.0,
+                    )
+                ),
+            )
+            velocity_tolerance = max(
+                0.0,
+                float(
+                    getattr(
+                        self.config.repair,
+                        "bridge_terminal_velocity_tolerance",
+                        0.0,
+                    )
+                ),
+            )
+            recorded_terminal = all_states[-1]
+            terminal_state = self._copy_state(repaired_state_list[-1])
+            if position_tolerance <= 0.0:
+                terminal_state.position = np.asarray(
+                    recorded_terminal.position, dtype=float
+                ).copy()
+                terminal_state.orientation = float(
+                    getattr(recorded_terminal, "orientation", 0.0)
+                )
+            if velocity_tolerance <= 0.0:
+                terminal_state.velocity = float(recorded_terminal.velocity)
+            if bool(
+                getattr(
+                    self.config.repair,
+                    "bridge_fix_terminal_acceleration",
+                    True,
+                )
+            ):
+                terminal_state.acceleration = float(
+                    getattr(recorded_terminal, "acceleration", 0.0)
+                )
+            else:
+                terminal_state.acceleration = float(
+                    repaired_state_list[-1].acceleration
+                )
+            repaired_state_list[-1] = terminal_state
 
         return Trajectory(all_states[0].time_step, repaired_state_list)
 

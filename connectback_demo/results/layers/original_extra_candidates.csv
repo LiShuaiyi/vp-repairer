@@ -1,0 +1,4 @@
+group,scenario_id,scenario_path,ego_id,rule,dt,trace_length,trace_start_time_step,first_violation_index,last_violation_index,recovery_index,compliant_suffix_steps,compliant_suffix_seconds,violation_intervals,minimum_robustness,terminal_robustness,monitor_tv,monitor_future_steps,k_L,k_R,highd_append_steps,highd_backfill_prefix,highd_target_final_step,full_target_horizon,candidate,rejection_reason,error
+rg1,DEU_LocationALower-13_162_T-1,,21,R_G1,0.2,60,0,17.0,30.0,31.0,29,5.800000000000001,17:30,-0.0096625065771828,0.2028612276382151,17.0,0,0,59,40,True,59,True,True,,
+rg1,DEU_LocationALower-35_34_T-1,,19,R_G1,0.2,60,0,7.0,16.0,17.0,43,8.6,7:16,-0.0056797844691125,0.1563097779082153,7.0,0,0,59,40,True,59,True,True,,
+rg2,DEU_LocationALower-27_294_T-1,,29,R_G2,0.2,60,0,2.0,4.0,5.0,55,11.0,2:4,-0.0142845728896232,0.2428697256422421,2.0,0,0,59,40,True,59,True,True,,

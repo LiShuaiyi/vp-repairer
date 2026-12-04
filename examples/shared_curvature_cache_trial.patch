@@ -1,0 +1,102 @@
+diff --git a/crrepairer/repairer/vp_repairer.py b/crrepairer/repairer/vp_repairer.py
+--- a/crrepairer/repairer/vp_repairer.py
++++ b/crrepairer/repairer/vp_repairer.py
+@@ -229,7 +229,10 @@ class VPTrajectoryRepairer(
+         self._reference_longitudinal_positions_cache = {}
+         self._in_reachability_context_cache = None
+         self._acceleration_lp_template_cache = {}
+-        self._acceleration_curvature_cache = {}
++        # Curvature is a property of the reference path, not of the repair
++        # phase.  Each phase still queries this profile with its own reachable
++        # longitudinal intervals.
++        self._curvature_range_cache = {}
+diff --git a/crrepairer/repairer/vp_repairer.py b/crrepairer/repairer/vp_repairer.py
+--- a/crrepairer/repairer/vp_repairer.py
++++ b/crrepairer/repairer/vp_repairer.py
+@@ -149,7 +149,6 @@ class VPTrajectoryRepairer(
+         self._shared_trajectory_clcs = None
+         self._conflict_trajectory_interval_cache = {}
+         self._acceleration_lp_template_cache = {}
+-        self._acceleration_curvature_cache = {}
+         self._model = None
+diff --git a/crrepairer/repairer/vp/constraints.py b/crrepairer/repairer/vp/constraints.py
+--- a/crrepairer/repairer/vp/constraints.py
++++ b/crrepairer/repairer/vp/constraints.py
+@@ -3012,24 +3012,12 @@ class VPConstraintExtraction:
+-            if repair_mode == "acceleration":
+-                curvature_v_max = self._acceleration_curvature_velocity_limits(
+-                    trajectory_clcs,
+-                    curvature_s_min,
+-                    curvature_s_max,
+-                    self.config.vehicle.qp_veh_config.a_lat_max,
+-                )
+-            else:
+-                curvature_v_max = self._curvature_velocity_limits(
+-                    trajectory_clcs,
+-                    curvature_s_min,
+-                    curvature_s_max,
+-                    self.config.vehicle.qp_veh_config.a_lat_max,
+-                    smoothing_distance=float(
+-                        getattr(self, "_curvature_smoothing_distance", 2.0)
+-                    ),
+-                )
++            curvature_v_max = self._cached_curvature_velocity_limits(
++                trajectory_clcs,
++                curvature_s_min,
++                curvature_s_max,
++                self.config.vehicle.qp_veh_config.a_lat_max,
++            )
+diff --git a/crrepairer/repairer/vp/constraints.py b/crrepairer/repairer/vp/constraints.py
+--- a/crrepairer/repairer/vp/constraints.py
++++ b/crrepairer/repairer/vp/constraints.py
+@@ -3138,7 +3126,7 @@ class VPConstraintExtraction:
+-    def _acceleration_curvature_velocity_limits(
++    def _cached_curvature_velocity_limits(
+         self,
+         trajectory_clcs,
+         s_min,
+@@ -3147,12 +3135,13 @@ class VPConstraintExtraction:
+         curvature_epsilon=1e-9,
+     ):
+-        """Acceleration-only cached curvature range queries.
++        """Query a repair-call-local cache of immutable path curvature.
+ 
+-        The smoothed path profile is invariant across SAT candidates.  A
+-        sparse-table range maximum preserves the exact sample maximum used by
+-        :meth:`_curvature_velocity_limits` while replacing a full Boolean mask
+-        and scan for every planning frame with two ``searchsorted`` calls and
+-        an O(1) maximum query.
++        Repair phases have different reachable intervals, but an identical
++        reference path has the same ``kappa(s)`` profile.  Exact path bytes
++        are part of the cache key, so an extended path cannot reuse a finite
++        path profile.  A sparse table keeps interval maximum queries O(1).
+         """
+@@ -3166,14 +3155,21 @@ class VPConstraintExtraction:
+-        cache = getattr(self, "_acceleration_curvature_cache", None)
++        cache = getattr(self, "_curvature_range_cache", None)
+         if cache is None:
+             cache = {}
+-            self._acceleration_curvature_cache = cache
++            self._curvature_range_cache = cache
+         smoothing_distance = float(
+             getattr(self, "_curvature_smoothing_distance", 2.0)
+         )
+-        key = (id(trajectory_clcs), smoothing_distance)
++        reference_path = np.ascontiguousarray(
++            np.asarray(trajectory_clcs.reference_path(), dtype=float)
++        )
++        key = (
++            smoothing_distance,
++            reference_path.shape,
++            reference_path.tobytes(),
++        )
+         profile_data = cache.get(key)
+@@ -3190,6 +3186,7 @@ class VPConstraintExtraction:
+                     a_lat_max,
+                     curvature_epsilon=curvature_epsilon,
++                    smoothing_distance=smoothing_distance,
+                 )
+@@ -3207,7 +3204,6 @@ class VPConstraintExtraction:
+             profile_data = (positions, profile, levels)
+-            cache.clear()
+             cache[key] = profile_data

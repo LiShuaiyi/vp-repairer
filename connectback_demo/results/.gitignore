@@ -1,0 +1,11 @@
+# Raw per-attempt tables, run logs, diagnostics dumps and pickles stay local only.
+# Summary / per-case tables are tracked.
+*attempts*.csv
+*.log
+*.jsonl
+*.pkl
+*.partial.*
+# Diagnostics referenced from doc/connect_back_method_current.md
+!undetermined/diagnosis.jsonl
+!tv_patch/tv_rob_check.jsonl
+!in_undetermined/diagnosis_aligned*.jsonl

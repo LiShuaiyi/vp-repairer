@@ -1,0 +1,32 @@
+diff --git a/crrepairer/repairer/vp/constraints.py b/crrepairer/repairer/vp/constraints.py
+--- a/crrepairer/repairer/vp/constraints.py
++++ b/crrepairer/repairer/vp/constraints.py
+@@ -2786,4 +2786,25 @@ class VPConstraintExtraction:
+             estimated_v_max.append(v_max[i] * rmin)
+             estimated_v_min.append(v_min[i] * rmax)
+ 
++        coupled_constraints = []
++        start_idx = int(self._tc - all_states[0].time_step)
++        for index, lane_constraints in getattr(
++            self, "_rg1_safe_distance_lane_constraints", {}
++        ).items():
++            state_index = min(start_idx + int(index) + 1, len(all_states) - 1)
++            lateral_offset = float(cl_trajectory_before[state_index][1])
++            for lane_cap, velocity_upper, velocity_coefficient in lane_constraints:
++                cap_cartesian = lanelet_clcs.convert_to_cartesian_coords(
++                    float(lane_cap), lateral_offset
++                )
++                cap_trajectory = trajectory_clcs.convert_to_curvilinear_coords(
++                    float(cap_cartesian[0]), float(cap_cartesian[1])
++                )[0]
++                coupled_constraints.append(
++                    (
++                        int(index),
++                        float(velocity_coefficient),
++                        float(cap_trajectory)
++                        + float(velocity_coefficient) * float(velocity_upper),
++                    )
++                )
++        self._vp_coupled_sv_upper_constraints = tuple(coupled_constraints)
++
+         if getattr(self, "_vp_repair_mode", "deceleration") == "acceleration":

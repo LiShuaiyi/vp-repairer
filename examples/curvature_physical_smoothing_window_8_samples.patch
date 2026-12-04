@@ -1,0 +1,16 @@
+diff --git a/crrepairer/repairer/vp/constraints.py b/crrepairer/repairer/vp/constraints.py
+--- a/crrepairer/repairer/vp/constraints.py
++++ b/crrepairer/repairer/vp/constraints.py
+@@ -2912,11 +2912,11 @@ class VPConstraintExtraction:
+             source_step = (
+                 float(np.median(source_steps)) if len(source_steps) else 0.0
+             )
+-            # Roughly four recorded intervals suppress position-quantization
++            # Roughly eight recorded intervals suppress position-quantization
+             # heading spikes while retaining road curvature on the physical
+-            # scale traversed during one short planning response.
++            # scale traversed during a short planning response.
+             self._curvature_smoothing_distance = max(
+-                2.0, min(20.0, 4.0 * source_step)
++                2.0, min(40.0, 8.0 * source_step)
+             )

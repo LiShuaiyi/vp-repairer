@@ -1,0 +1,5 @@
+group,scenario_id,scenario_path,ego_id,rule,error,horizon,dt,tv,limits,guided_success,rejoin_at_end_success,attempt_count,case_wall_time
+rg1_rg3,DEU_LocationALower-13_162_T-1,,21,R_G1_R_G3,,59,0.2,10,"[-8.0, 3.0, -10.0, 10.0, 50.8]",,True,1,5.3361427783966064
+rg1_rg3,DEU_LocationALower-28_252_T-1,,18,R_G1_R_G3,,59,0.2,5,"[-8.0, 3.0, -10.0, 10.0, 50.8]",,True,1,4.602015972137451
+rg1_rg3,DEU_LocationALower-34_163_T-1,,15,R_G1_R_G3,,59,0.2,35,"[-8.0, 3.0, -10.0, 10.0, 50.8]",,True,1,4.966106176376343
+rg1_rg3,DEU_LocationALower-37_4_T-1,,22,R_G1_R_G3,,59,0.2,4,"[-8.0, 3.0, -10.0, 10.0, 50.8]",,True,1,4.984642028808594

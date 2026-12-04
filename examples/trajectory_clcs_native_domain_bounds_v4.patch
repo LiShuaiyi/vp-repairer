@@ -1,0 +1,19 @@
+diff --git a/crrepairer/repairer/vp/constraints.py b/crrepairer/repairer/vp/constraints.py
+--- a/crrepairer/repairer/vp/constraints.py
++++ b/crrepairer/repairer/vp/constraints.py
+@@ -2785,12 +2785,7 @@ class VPConstraintExtraction:
+         rmin = np.min(ratio_1_cos)
+ 
+-        ct_s_min = trajectory_clcs.convert_to_curvilinear_coords(
+-            float(ref_path[0][0]),
+-            float(ref_path[0][1]),
+-        )[0]
+-        ct_s_max = trajectory_clcs.convert_to_curvilinear_coords(
+-            float(ref_path[-1][0]),
+-            float(ref_path[-1][1]),
+-        )[0]
++        # Reprojecting an endpoint can fail exactly on the CLCS domain edge.
++        ct_s_min = 0.0
++        ct_s_max = float(trajectory_clcs.length())
+ 
+         for i in range(len(s_min)):

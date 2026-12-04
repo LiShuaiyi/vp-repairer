@@ -1,0 +1,5 @@
+cohort,cases,one,one_fixed,rejoin,rejoin_fixed,fail,filtered_box,undetermined_box,filtered_poly,undetermined_poly,fail_fixed,filtered_box_fixed,undetermined_box_fixed,filtered_poly_fixed,undetermined_poly_fixed,wrongly_filtered
+original,148,145,145,88,88,60,51,9,52,8,60,51,9,52,8,0
+prescan,678,661,678,529,550,149,119,30,119,30,128,119,9,119,9,0
+prescan_rg1,1053,1015,1015,464,464,589,537,52,551,38,589,537,52,551,38,0
+total,1879,1821,1838,1081,1102,798,707,91,722,76,777,707,70,722,55,0

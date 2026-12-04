@@ -1,0 +1,15 @@
+group,scenario_id,scenario_path,ego_id,rule,error,filtered,level,literals_checked,literals_pruned,pruned,setup_time,filter_time
+rg1,DEU_LocationALower-14_185_T-1,,19,R_G1,,False,,4,3,~b:unsupported;~c:unsupported;d:unsupported,0.0429539680480957,0.027418851852416992
+rg1,DEU_LocationALower-30_201_T-1,,17,R_G1,,False,,4,3,~b:unsupported;~c:unsupported;d:unsupported,0.03430819511413574,0.025142908096313477
+rg1,DEU_LocationALower-30_18_T-1,,22,R_G1,,False,,3,2,~b:unsupported;~c:constrained,0.03775763511657715,0.03450775146484375
+rg1,DEU_LocationALower-12_52_T-1,,23,R_G1,,False,,3,2,~b:unsupported;~c:constrained,0.03841829299926758,0.0180056095123291
+rg1,DEU_LocationALower-25_164_T-1,,26,R_G1,,False,,3,2,~b:unsupported;~c:constrained,0.034265756607055664,0.026788949966430664
+rg1,DEU_LocationALower-26_162_T-1,,22,R_G1,,False,,4,3,~b:unsupported;~c:unsupported;d:unsupported,0.03468751907348633,0.023794889450073242
+rg1,DEU_LocationALower-35_200_T-1,,16,R_G1,,False,,3,2,~b:unsupported;~c:constrained,0.03660321235656738,0.0284574031829834
+rg1,DEU_LocationALower-32_26_T-1,,17,R_G1,,False,,4,3,~b:unsupported;~c:unsupported;d:unsupported,0.03431224822998047,0.02501535415649414
+rg1,DEU_LocationALower-37_206_T-1,,14,R_G1,,False,,4,3,~b:unsupported;~c:unsupported;d:unsupported,0.03416728973388672,0.024668455123901367
+rg1,DEU_LocationALower-31_151_T-1,,25,R_G1,,False,,4,3,~b:unsupported;~c:unsupported;d:unsupported,0.035813331604003906,0.026938438415527344
+rg1,DEU_LocationALower-46_122_T-1,,18,R_G1,,False,,4,3,~b:unsupported;~c:unsupported;d:unsupported,0.033855438232421875,0.023904800415039062
+rg1,DEU_LocationALower-46_188_T-1,,26,R_G1,,False,,4,3,~b:unsupported;~c:unsupported;d:unsupported,0.038640499114990234,0.03504204750061035
+rg1,DEU_LocationALower-57_80_T-1,,12,R_G1,,False,,4,3,~b:unsupported;~c:unsupported;d:unsupported,0.0345463752746582,0.01977062225341797
+rg1,DEU_LocationALower-47_209_T-1,,15,R_G1,,False,,4,3,~b:unsupported;~c:unsupported;d:unsupported,0.03425192832946777,0.02438950538635254

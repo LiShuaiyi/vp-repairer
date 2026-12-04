@@ -1,0 +1,23 @@
+diff --git a/crrepairer/repairer/vp/constraints.py b/crrepairer/repairer/vp/constraints.py
+--- a/crrepairer/repairer/vp/constraints.py
++++ b/crrepairer/repairer/vp/constraints.py
+@@ -2789,13 +2789,5 @@ class VPConstraintExtraction:
+         estimated_v_max = []
+ 
+-        ds = np.gradient(ref_path[:, 0])
+-        dd = np.gradient(ref_path[:, 1])
+-        eps = 1e-6
+-        ds_safe = np.where(np.abs(ds) < eps, eps, ds)
+-        ratio_1_cos = np.sqrt(1.0 + (dd / ds_safe) ** 2)
+-        rmax = np.max(ratio_1_cos)
+-        rmin = np.min(ratio_1_cos)
+-
+         # Reprojecting an endpoint can fail exactly on the CLCS domain edge.
+         ct_s_min = 0.0
+         ct_s_max = float(trajectory_clcs.length())
+@@ -2854,3 +2846,3 @@ class VPConstraintExtraction:
+             estimated_s_max.append(s_max_traj)
+-            estimated_v_max.append(v_max[i] * rmin)
+-            estimated_v_min.append(v_min[i] * rmax)
++            estimated_v_max.append(v_max[i])
++            estimated_v_min.append(v_min[i])

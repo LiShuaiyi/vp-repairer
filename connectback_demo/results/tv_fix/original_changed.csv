@@ -1,0 +1,5 @@
+group,scenario_id,scenario_path,ego_id,rule,candidate,cohort
+rg1,DEU_LocationALower-12_52_T-1,,26,R_G1,True,original
+rg1,DEU_LocationALower-12_167_T-1,,12,R_G1,True,original
+rg1,DEU_LocationALower-31_258_T-1,,12,R_G1,True,original
+rg1_rg3,DEU_LocationALower-12_52_T-1,,26,R_G1_R_G3,True,original

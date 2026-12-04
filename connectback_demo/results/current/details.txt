@@ -1,0 +1,117 @@
+== 9.1 original dataset
+     规则  用例  单向       接回  只有接回成功  两者都失败  接不回     被过滤  误过滤  未判定  原bridge  逐点扫描
+    RG1  75  73  26（35%）       0      2   49 47（96%）    0    2       24    28
+RG1+RG3  12  12   4（33%）       0      0    8  6（75%）    0    2        4     4
+    RG2  44  44 44（100%）       0      0    0       0    0    0       12    44
+    RG3  16  16  14（88%）       0      0    2 2（100%）    0    0        2    14
+     合计 147 145  88（60%）       0      2   59 55（93%）    0    4       42    90
+== 9.2 original: successes 88
+sum dev median 16.0, peak |a| median 1.96, max 6.09, last changed median 58
+     规则  配对  累计偏差 接回/单向 接回更小 峰值|a| 接回/单向 峰值|a|最大 接回/单向 单向终点偏差中位 接回最后改动步中位
+    RG1  26 22.7 / 16.6  77% 1.36 / 1.93   6.09 / 5.01      1.5        58
+RG1+RG3   4 75.4 / 67.2  75% 0.92 / 0.90   2.20 / 1.92      3.2        58
+    RG2  44 11.7 / 57.2  98% 1.99 / 1.99   3.00 / 2.10      1.9        58
+    RG3  14 14.3 / 29.5  86% 0.52 / 0.55   1.23 / 1.20      0.9        58
+     全部  88 16.0 / 42.6  89% 1.96 / 1.99   6.09 / 5.01      1.5        58
+   rule    ok  iterations  n
+    RG1 False           3 22
+    RG1 False           4 27
+    RG1  True           1 26
+RG1+RG3 False           3  2
+RG1+RG3 False           4  6
+RG1+RG3  True           1  4
+    RG2  True           1 44
+    RG3 False           1  2
+    RG3  True           1 14
+== 9.3 original filtered reasons
+   rule                 level                                                                   pruned  用例
+    RG1 2_literal_propagation                a:constrained;~b:unsupported;~c:unsupported;d:unsupported  22
+    RG1 2_literal_propagation                              a:constrained;~b:unsupported;~c:constrained  21
+    RG1 2_literal_propagation                a:constrained;~b:unsupported;~c:constrained;d:unsupported   3
+    RG1 2_literal_propagation                                 ~b:unsupported;~c:constrained;a:polytope   1
+RG1+RG3 2_literal_propagation ~b:unsupported;e:constrained;~f:unsupported;~g:unsupported;h:unsupported   3
+RG1+RG3 2_literal_propagation               ~b:unsupported;e:constrained;~f:unsupported;~g:constrained   2
+RG1+RG3 2_literal_propagation                                                            a:constrained   1
+    RG3 2_literal_propagation                                                            a:constrained   2
+== 9.4 original undetermined
+   rule                   scenario_id  ego_id                                                     pruned  onesided
+    RG1 DEU_LocationALower-13_162_T-1      21                ~b:unsupported;~c:unsupported;d:unsupported     False
+    RG1 DEU_LocationALower-34_147_T-1      16                ~b:unsupported;~c:unsupported;d:unsupported     False
+RG1+RG3  DEU_LocationALower-11_43_T-1      17 ~b:unsupported;~f:unsupported;~g:constrained;h:unsupported      True
+RG1+RG3  DEU_LocationALower-11_64_T-1      18 ~b:unsupported;~f:unsupported;~g:unsupported;h:unsupported      True
+== 9.5 original timing
+     规则 过滤器中位   P90    最大 其中多面体中位 多面体P90  运行多面体的用例 初始化中位 初始化P90 修复核心成功 修复核心失败 尝试总耗时（成功） 尝试总耗时（全部）
+    RG1  20.0  42.8 194.3     0.0   16.3        29  36.8   40.7  137.6   96.3    1.01 s    0.17 s
+RG1+RG3  65.9 104.1 131.2    26.0   70.1         6  41.7   50.3   82.8   76.8    0.55 s    0.17 s
+    RG2  34.0  43.3  63.1    18.4   28.3        44   0.5    0.5   55.1      -    1.96 s    1.96 s
+    RG3  19.1  21.6  22.7     6.5    9.1        14  13.9   18.8   61.3   28.3    0.42 s    0.38 s
+     全部  29.4  45.4 194.3     7.8   25.7        93  34.5   40.7   64.7   95.5    1.14 s    0.55 s
+original setup: median 0.035 p90 0.041 max 0.119
+original filter: median 0.029 p90 0.045 max 0.194
+original core: median 0.071 p90 0.160 max 0.379
+original wall: median 0.547 p90 2.408 max 5.855
+== 9.6.1 extended
+     规则   用例   单向        接回  只有接回成功  两者都失败  接不回      被过滤  误过滤  未判定
+    RG1 1050 1023  469（45%）       0     27  581 563（97%）    0   18
+RG1+RG3  324  324  248（77%）       0      0   76  68（89%）    0    8
+    RG2   14   14  14（100%）       0      0    0        0    0    0
+    RG3  340  340  288（85%）       0      0   52 52（100%）    0    0
+     合计 1728 1701 1019（59%）       0     27  709 683（96%）    0   26
+== merged
+     规则   用例   单向        接回  只有接回成功  两者都失败  接不回      被过滤  误过滤  未判定
+    RG1 1125 1096  495（44%）       0     29  630 610（97%）    0   20
+RG1+RG3  336  336  252（75%）       0      0   84  74（88%）    0   10
+    RG2   58   58  58（100%）       0      0    0        0    0    0
+    RG3  356  356  302（85%）       0      0   54 54（100%）    0    0
+     合计 1875 1846 1107（59%）       0     29  768 738（96%）    0   30
+== 9.6.2 extended paired
+     规则   配对  累计偏差 接回/单向 接回更小 峰值|a| 接回/单向 峰值|a|最大 接回/单向 单向终点偏差中位 接回最后改动步中位
+    RG1  469 13.3 / 30.1  91% 0.73 / 1.03   4.71 / 6.25      1.0        58
+RG1+RG3  248  9.1 / 16.9  81% 0.52 / 0.55   6.18 / 3.70      0.5        58
+    RG2   14 14.1 / 81.2 100% 1.98 / 1.99   1.99 / 1.99      2.0        58
+    RG3  288  8.3 / 15.0  83% 0.52 / 0.55   6.18 / 5.30      0.5        58
+     全部 1019 10.4 / 21.4  86% 0.62 / 0.75   6.18 / 6.25      0.7        58
+unpaired RG1: rejoin 13.3 onesided 104.5
+onesided terminal dev median RG1 4.7 others 0.8
+peak |a| max rejoin RG1 4.71 others 6.18 onesided RG1 8.0 others 5.41
+rejoin last changed median 58.0
+   rule   ok  iterations   n
+    RG1 True           1 469
+RG1+RG3 True           1 248
+    RG2 True           1  14
+    RG3 True           1 288
+== 9.6.3 extended filtered reasons
+   rule                 level                                                                   pruned  用例
+    RG1 2_literal_propagation                              a:constrained;~b:unsupported;~c:constrained 323
+    RG1 2_literal_propagation                a:constrained;~b:unsupported;~c:unsupported;d:unsupported 196
+    RG1 2_literal_propagation                a:constrained;~b:unsupported;~c:constrained;d:unsupported  28
+    RG1 2_literal_propagation                   ~b:unsupported;~c:unsupported;d:unsupported;a:polytope  11
+    RG1 2_literal_propagation                                 ~b:unsupported;~c:constrained;a:polytope   4
+    RG1 2_literal_propagation                                             a:constrained;~c:constrained   1
+RG1+RG3 2_literal_propagation                                                            a:constrained  46
+RG1+RG3 2_literal_propagation ~b:unsupported;e:constrained;~f:unsupported;~g:unsupported;h:unsupported  13
+RG1+RG3 2_literal_propagation                                                            b:constrained   4
+RG1+RG3 2_literal_propagation               ~b:unsupported;e:constrained;~f:unsupported;~g:constrained   4
+RG1+RG3 2_literal_propagation ~b:unsupported;e:constrained;~f:unsupported;~g:constrained;h:unsupported   1
+    RG3 2_literal_propagation                                                            a:constrained  48
+    RG3 2_literal_propagation                                                            b:constrained   4
+== 9.6.4 extended undetermined
+   rule                                                          pruned  n
+    RG1                                   ~b:unsupported;~c:constrained  5
+    RG1                     ~b:unsupported;~c:unsupported;d:unsupported 13
+RG1+RG3 ~b:unsupported;f:unsupported;g:error:RuntimeError;h:unsupported  1
+RG1+RG3      ~b:unsupported;~f:unsupported;~g:constrained;h:unsupported  1
+RG1+RG3      ~b:unsupported;~f:unsupported;~g:unsupported;h:unsupported  6
+onesided also fails: {'RG1': 10, 'RG1+RG3': 0}
+g:error cases 225 rejoin ok 224 filtered 0 undetermined 1
+== 9.6.5 extended timing
+     规则 过滤器中位  P90    最大 其中多面体中位 多面体P90  运行多面体的用例 初始化中位 初始化P90 修复核心成功 修复核心失败 尝试总耗时（成功） 尝试总耗时（全部）
+    RG1  23.0 43.2 150.1     0.0   18.2       502  36.6   41.3  192.0  114.1    1.51 s    0.22 s
+RG1+RG3  28.8 62.6 170.0     7.2   28.9       256  31.7   41.8   92.2  173.7    0.86 s    0.86 s
+    RG2  31.7 41.7  43.6    16.4   24.4        14   0.5    0.5   50.5      -    1.65 s    1.65 s
+    RG3  19.2 28.3  59.1     6.8   14.8       288  14.0   20.9   52.4   26.6    0.39 s    0.34 s
+     全部  24.2 42.6 170.0     5.8   18.6      1060  34.4   40.5  107.5  111.6    0.99 s    0.50 s
+== 9.0 quality and timing per dataset
+original rejoin sum dev 16.0 | paired: {'规则': '全部', '配对': 88, '累计偏差 接回/单向': '16.0 / 42.6', '接回更小': '89%', '峰值|a| 接回/单向': '1.96 / 1.99', '峰值|a|最大 接回/单向': '6.09 / 5.01', '单向终点偏差中位': '1.5', '接回最后改动步中位': '58'} | filter median ms 29.4 | attempt wall all 0.55 success 1.14
+prescan_rg1 rejoin sum dev 13.3 | paired: {'规则': '全部', '配对': 469, '累计偏差 接回/单向': '13.3 / 30.1', '接回更小': '91%', '峰值|a| 接回/单向': '0.73 / 1.03', '峰值|a|最大 接回/单向': '4.71 / 6.25', '单向终点偏差中位': '1.0', '接回最后改动步中位': '58'} | filter median ms 23.0 | attempt wall all 0.22 success 1.51
+prescan rejoin sum dev 8.7 | paired: {'规则': '全部', '配对': 550, '累计偏差 接回/单向': '8.7 / 16.7', '接回更小': '82%', '峰值|a| 接回/单向': '0.53 / 0.55', '峰值|a|最大 接回/单向': '6.18 / 5.30', '单向终点偏差中位': '0.5', '接回最后改动步中位': '58'} | filter median ms 24.2 | attempt wall all 0.55 success 0.57

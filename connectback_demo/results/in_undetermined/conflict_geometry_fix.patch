@@ -1,0 +1,61 @@
+--- /tmp/claude-1000/-data-linux-Lab-commonroad-repairer-vp-demo-connectback/b6a27783-46d3-48b3-b7ad-34901346b8f3/scratchpad/constraints_before_conflict_fix.py	2026-12-04 13:14:40.861485216 +0100
++++ crrepairer/repairer/vp/constraints.py	2026-12-04 13:24:11.091574654 +0100
+@@ -2536,7 +2536,19 @@
+             wheelbase = self._get_planner_wheelbase()
+ 
+         conflict_interval = None
+-        if geometry_mode:
++        # The predicate is the monitor's shape-lanelet test; its sampled
++        # interval is the primary geometry (9.20).  The legacy / mapped
++        # intervals remain fallbacks when it is unavailable.
++        sampled = self._sampled_monitor_conflict_interval_on_trajectory(
++            world=world,
++            ego_vehicle=ego,
++            target_vehicle=target,
++            ref_path=ref_path,
++            trajectory_clcs=trajectory_clcs,
++        )
++        if sampled is not None:
++            conflict_interval = (sampled[0], sampled[1], "monitor_sampled")
++        elif geometry_mode:
+             monitor_interval = self._monitor_conflict_interval_on_trajectory(
+                 world=world,
+                 ego_vehicle=ego,
+@@ -4200,7 +4212,10 @@
+                     continue
+                 lanelet = network.find_lanelet_by_id(lanelet_id)
+                 if LaneletType.INTERSECTION in lanelet.lanelet_type:
+-                    conflict_shapes.append(lanelet.polygon.shapely_object)
++                    # The monitor assigns lanelets with ``find_lanelet_by_shape``,
++                    # which tests the buffered polygons of its STRtree.
++                    buffered = getattr(network, "_buffered_polygons", None) or {}
++                    conflict_shapes.append(buffered.get(lanelet_id, lanelet.polygon.shapely_object))
+             if not conflict_shapes:
+                 return None
+             conflict_polygon = shapely.unary_union(conflict_shapes)
+@@ -4266,9 +4281,15 @@
+             ).shapely_object
+             return bool(shapely.intersects(occupancy, conflict_polygon))
+ 
++        # A conflict run touching an end of the path cannot be left (entered
++        # from before) on this path: the shape still occupies the conflict
++        # lanelets there.  Return an unreachable bound instead of the path end
++        # (a candidate parked at the path end was taken as "after the region"
++        # although the monitor still reports the conflict area).
++        unreachable = 1.0e3
+         first_hit = int(hit_indices[0])
+         if first_hit == 0:
+-            before_upper = float(progress[0]) - safety_margin
++            before_upper = float(progress[0]) - unreachable
+         else:
+             lower = float(progress[first_hit - 1])
+             upper = float(progress[first_hit])
+@@ -4282,7 +4303,7 @@
+ 
+         last_hit = int(hit_indices[-1])
+         if last_hit == len(progress) - 1:
+-            after_lower = float(progress[-1]) + safety_margin
++            after_lower = float(progress[-1]) + unreachable
+         else:
+             lower = float(progress[last_hit])
+             upper = float(progress[last_hit + 1])

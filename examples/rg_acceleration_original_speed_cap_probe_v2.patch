@@ -1,0 +1,16 @@
+diff --git a/crrepairer/repairer/vp/constraints.py b/crrepairer/repairer/vp/constraints.py
+--- a/crrepairer/repairer/vp/constraints.py
++++ b/crrepairer/repairer/vp/constraints.py
+@@ -1515,7 +1515,11 @@ class VPConstraintExtraction:
+                         "Unsupported RG predicate has no VP constraint: "
+                         f"{prop.name} ({prop.alphabet})."
+                     )
+-                v_max_list.append(follow_velocity)
++                if (
++                    getattr(self, "_vp_repair_mode", "deceleration")
++                    != "acceleration"
++                ):
++                    v_max_list.append(follow_velocity)
+                 # print('v_max candidates at time step {}: {}'.format(time_step, v_max_list))
+ 
+             v_max[idx] = min(v_max_list) if v_max_list else math.inf

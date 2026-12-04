@@ -48,6 +48,104 @@ class AccelerationExitStepInfeasibleError(RuntimeError):
     """The selected acceleration exit deadline is dynamically infeasible."""
 
 
+def safe_distance_secant_velocity_coefficient(
+    velocity_lower,
+    velocity_upper,
+    follow_deceleration,
+    reaction_time,
+):
+    """Return the slope of a conservative safe-distance secant.
+
+    The velocity-dependent part of the RG1 safe distance is
+    ``v**2 / (2 * follow_deceleration) + reaction_time * v``.  Its secant on
+    ``[velocity_lower, velocity_upper]`` is an upper bound because the
+    quadratic is convex.  The corresponding position constraint can
+    therefore remain linear without underestimating the required distance.
+    """
+    velocity_lower = float(velocity_lower)
+    velocity_upper = float(velocity_upper)
+    follow_deceleration = float(follow_deceleration)
+    reaction_time = float(reaction_time)
+    if not all(
+        math.isfinite(value)
+        for value in (
+            velocity_lower,
+            velocity_upper,
+            follow_deceleration,
+            reaction_time,
+        )
+    ):
+        raise ValueError("safe-distance secant inputs must be finite")
+    if velocity_lower > velocity_upper:
+        raise ValueError("safe-distance secant velocity interval is empty")
+    if follow_deceleration <= 0.0:
+        raise ValueError("safe-distance deceleration magnitude must be positive")
+    return reaction_time + (
+        velocity_lower + velocity_upper
+    ) / (2.0 * follow_deceleration)
+
+
+def safe_distance_piecewise_secant_constraints(
+    lane_cap_at_velocity_upper,
+    velocity_lower,
+    velocity_upper,
+    follow_deceleration,
+    reaction_time,
+    max_segment_width=1.0,
+):
+    """Build conservative LP rows for the quadratic RG1 distance term.
+
+    Each returned tuple has the existing ``(lane_cap, velocity_at_cap,
+    coefficient)`` representation.  Enforcing all segment secants produces a
+    convex piecewise-linear upper approximation on the complete velocity
+    interval.  A narrow segment avoids the severe conservatism of one secant
+    across a loose interval-box reachable set.
+    """
+    velocity_lower = float(velocity_lower)
+    velocity_upper = float(velocity_upper)
+    follow_deceleration = float(follow_deceleration)
+    reaction_time = float(reaction_time)
+    max_segment_width = float(max_segment_width)
+    if max_segment_width <= 0.0 or not math.isfinite(max_segment_width):
+        raise ValueError("safe-distance segment width must be finite and positive")
+    # Validate the remaining inputs and handle a singleton interval through
+    # the same coefficient helper.
+    safe_distance_secant_velocity_coefficient(
+        velocity_lower,
+        velocity_upper,
+        follow_deceleration,
+        reaction_time,
+    )
+    span = velocity_upper - velocity_lower
+    segment_count = max(1, int(math.ceil(span / max_segment_width)))
+    edges = np.linspace(velocity_lower, velocity_upper, segment_count + 1)
+
+    def velocity_distance(velocity):
+        return (
+            float(velocity) ** 2 / (2.0 * follow_deceleration)
+            + reaction_time * float(velocity)
+        )
+
+    reference_distance = velocity_distance(velocity_upper)
+    constraints = []
+    for segment_lower, segment_upper in zip(edges[:-1], edges[1:]):
+        coefficient = safe_distance_secant_velocity_coefficient(
+            segment_lower,
+            segment_upper,
+            follow_deceleration,
+            reaction_time,
+        )
+        lane_cap = (
+            float(lane_cap_at_velocity_upper)
+            + reference_distance
+            - velocity_distance(segment_upper)
+        )
+        constraints.append(
+            (float(lane_cap), float(segment_upper), float(coefficient))
+        )
+    return constraints
+
+
 class VPConstraintExtraction:
     """Extracts longitudinal position and velocity constraints for VP repair."""
 
@@ -1337,8 +1435,13 @@ class VPConstraintExtraction:
                     mode = getattr(self, "_vp_repair_mode", "deceleration")
                     if mode == "acceleration":
                         closed_steps = range(interval.start, trajectory_end + 1)
-                    else:
+                    elif mode == "deceleration":
                         closed_steps = range(planning_start, interval.end + 1)
+                    else:
+                        # Bridge controls may decelerate and later accelerate,
+                        # so neither one-sided causal closure is valid.  Keep
+                        # exactly the temporal leaf frames derived above.
+                        closed_steps = interval.steps
                     interval = TemporalConstraintSteps(frozenset(closed_steps))
             active_steps[id(prop)] = interval
             diagnostics.append(
@@ -1370,6 +1473,7 @@ class VPConstraintExtraction:
         self,
         all_states: List[CustomState],
         lanelet_clcs: CurvilinearCoordinateSystem,
+        trajectory_clcs: CurvilinearCoordinateSystem = None,
     ):
         """Build VP bounds directly from selected traffic-rule propositions."""
         start_idx = int(self._tc - all_states[0].time_step)
@@ -1394,21 +1498,133 @@ class VPConstraintExtraction:
             s_max[:] = math.inf
         v_min = np.zeros(horizon)
         v_max = np.ones(horizon) * math.inf
+        # RG2's ``not brakes_abruptly`` literal is temporal: the acceleration
+        # lower bound belongs only to the leaf frames selected below.  Bridge
+        # repair may legitimately brake harder after those frames in order to
+        # reconnect to its fixed terminal state, so it must not tighten the
+        # vehicle's global physical acceleration limit.
+        self._vp_step_acceleration_lower_constraints = {}
         self._rg1_safe_distance_lane_constraints = {}
+        self._last_rg1_safe_distance_linearization_debug = []
+        repair_mode = getattr(self, "_vp_repair_mode", "deceleration")
+        bridge_boxes = None
+        if repair_mode == "bridge":
+            if trajectory_clcs is None:
+                raise RuntimeError(
+                    "Bridge RG constraints require the trajectory CLCS for "
+                    "forward/backward velocity bounds."
+                )
+            bridge_boxes = self._get_bridge_reachability_boxes(
+                all_states,
+                trajectory_clcs,
+                float(self.config.scenario.dt),
+            )
+
+        def append_safe_distance_linearization(
+            index,
+            time_step,
+            lane_cap_at_velocity_upper,
+            velocity_lower,
+            velocity_upper,
+            follow_deceleration,
+            reaction_time,
+        ):
+            if repair_mode == "bridge":
+                segment_width = float(
+                    os.environ.get(
+                        "CRREPAIR_VP_SAFE_DISTANCE_SEGMENT_WIDTH", "1.0"
+                    )
+                )
+                constraints = safe_distance_piecewise_secant_constraints(
+                    lane_cap_at_velocity_upper,
+                    velocity_lower,
+                    velocity_upper,
+                    follow_deceleration,
+                    reaction_time,
+                    max_segment_width=segment_width,
+                )
+            else:
+                coefficient = safe_distance_secant_velocity_coefficient(
+                    0.0,
+                    velocity_upper,
+                    follow_deceleration,
+                    reaction_time,
+                )
+                constraints = [
+                    (
+                        float(lane_cap_at_velocity_upper),
+                        float(velocity_upper),
+                        float(coefficient),
+                    )
+                ]
+            self._rg1_safe_distance_lane_constraints.setdefault(
+                index, []
+            ).extend(constraints)
+            self._last_rg1_safe_distance_linearization_debug.append(
+                {
+                    "time_step": int(time_step),
+                    "velocity_lower": float(velocity_lower),
+                    "velocity_upper": float(velocity_upper),
+                    "segment_count": len(constraints),
+                    "coefficient_lower": float(constraints[0][2]),
+                    "coefficient_upper": float(constraints[-1][2]),
+                    "lane_cap_at_velocity_upper": float(
+                        lane_cap_at_velocity_upper
+                    ),
+                }
+            )
         speed_limits = self._extract_speed_limit_values() 
         if self._once_time_mode() == "legacy":
             constraint_propositions = self._sel_prop
             temporal_steps = self._temporal_constraint_steps(all_states)
         else:
             constraint_propositions = self._constraint_propositions()
-            temporal_steps = self._temporal_constraint_steps(
-                all_states, propositions=constraint_propositions
-            )
+            try:
+                temporal_steps = self._temporal_constraint_steps(
+                    all_states, propositions=constraint_propositions
+                )
+            except TypeError as exc:
+                # Compatibility for lightweight test/extension shims which
+                # still implement the pre-obligation one-argument callback.
+                if "propositions" not in str(exc):
+                    raise
+                temporal_steps = self._temporal_constraint_steps(all_states)
 
         final_time_step = all_states[-1].time_step
         for time_step in range(int(self._tc) + 1, final_time_step + 1):
             idx = time_step - int(self._tc) - 1
             follow_velocity = all_states[time_step - all_states[0].time_step].velocity
+            safe_distance_velocity_lower = 0.0
+            safe_distance_velocity_upper = float(follow_velocity)
+            if bridge_boxes is not None:
+                bridge_state_index = time_step - int(all_states[0].time_step)
+                safe_distance_velocity_lower = max(
+                    0.0,
+                    float(
+                        bridge_boxes.intersection_lower[
+                            bridge_state_index, 1
+                        ]
+                    ),
+                )
+                safe_distance_velocity_upper = float(
+                    bridge_boxes.intersection_upper[bridge_state_index, 1]
+                )
+                if (
+                    not math.isfinite(safe_distance_velocity_upper)
+                    or safe_distance_velocity_lower
+                    > safe_distance_velocity_upper
+                ):
+                    raise RuntimeError(
+                        "Empty/non-finite bridge velocity interval for RG1 at "
+                        f"time_step={time_step}: "
+                        f"[{safe_distance_velocity_lower}, "
+                        f"{safe_distance_velocity_upper}]"
+                    )
+            safe_distance_evaluation_velocity = (
+                safe_distance_velocity_upper
+                if repair_mode == "bridge"
+                else follow_velocity
+            )
             v_max_list = []
             s_max_list = []
             s_min_list = []
@@ -1427,7 +1643,7 @@ class VPConstraintExtraction:
                             time_step=time_step,
                             lead_id=self.rule_monitor.other_id,
                             follow_id=self.ego_vehicle.obstacle_id,
-                            follow_velocity=follow_velocity,
+                            follow_velocity=safe_distance_evaluation_velocity,
                         )
                     else:
                         safe_distance_bounds = [
@@ -1437,7 +1653,7 @@ class VPConstraintExtraction:
                                 time_step=time_step,
                                 lead_id=lead_id,
                                 follow_id=self.ego_vehicle.obstacle_id,
-                                follow_velocity=follow_velocity,
+                                follow_velocity=safe_distance_evaluation_velocity,
                             )
                             for lead_id in rg1_lead_ids
                         ]
@@ -1453,8 +1669,7 @@ class VPConstraintExtraction:
                         else:
                             s_up, v_up = math.inf, math.inf
                     if (
-                        getattr(self, "_vp_repair_mode", "deceleration")
-                        == "deceleration"
+                        repair_mode in {"deceleration", "bridge"}
                         and math.isfinite(s_up)
                         and math.isfinite(v_up)
                     ):
@@ -1467,12 +1682,20 @@ class VPConstraintExtraction:
                         reaction_time = float(
                             follow_vehicle.vehicle_param.get("t_react")
                         )
-                        velocity_coefficient = (
-                            reaction_time + float(v_up) / (2.0 * follow_deceleration)
+                        linearization_velocity_lower = (
+                            safe_distance_velocity_lower
+                            if repair_mode == "bridge"
+                            else 0.0
                         )
-                        self._rg1_safe_distance_lane_constraints.setdefault(
-                            idx, []
-                        ).append((float(s_up), float(v_up), velocity_coefficient))
+                        append_safe_distance_linearization(
+                            idx,
+                            time_step,
+                            float(s_up),
+                            linearization_velocity_lower,
+                            float(v_up),
+                            follow_deceleration,
+                            reaction_time,
+                        )
                     else:
                         s_max_list.append(s_up)
                     v_max_list.append(v_up)
@@ -1517,10 +1740,35 @@ class VPConstraintExtraction:
                         time_step=time_step,
                         lead_id=self.rule_monitor.other_id,
                         follow_id=self.ego_vehicle.obstacle_id,
-                        follow_velocity=follow_velocity,
+                        follow_velocity=safe_distance_evaluation_velocity,
                     )
                     s_min_list.append(s_low)
-                    s_max_list.append(min(s_up, s_up_safe))
+                    if (
+                        repair_mode == "bridge"
+                        and math.isfinite(s_up_safe)
+                        and math.isfinite(v_up_safe)
+                    ):
+                        follow_vehicle = self.rule_monitor.world.vehicle_by_id(
+                            self.ego_vehicle.obstacle_id
+                        )
+                        follow_deceleration = abs(
+                            float(follow_vehicle.vehicle_param.get("a_min"))
+                        )
+                        reaction_time = float(
+                            follow_vehicle.vehicle_param.get("t_react")
+                        )
+                        append_safe_distance_linearization(
+                            idx,
+                            time_step,
+                            float(s_up_safe),
+                            safe_distance_velocity_lower,
+                            float(v_up_safe),
+                            follow_deceleration,
+                            reaction_time,
+                        )
+                        s_max_list.append(s_up)
+                    else:
+                        s_max_list.append(min(s_up, s_up_safe))
                     v_max_list.append(v_up_safe)
                 elif "lane" in prop.name and "speed" in prop.name and speed_limits["lane"] is not None:
                     v_max_list.append(speed_limits["lane"] - 0.01)
@@ -1531,7 +1779,22 @@ class VPConstraintExtraction:
                 elif "brake" in prop.name and "speed" in prop.name and speed_limits["brake"] is not None:
                     v_max_list.append(speed_limits["brake"] - 0.01)
                 elif "brakes_abruptly" in prop.name:
-                    self._constraint_not_break_abruptly(prop)
+                    acceleration_lower = self._constraint_not_break_abruptly(
+                        prop,
+                        apply_globally=(
+                            getattr(self, "_vp_repair_mode", "deceleration")
+                            != "bridge"
+                        ),
+                    )
+                    if acceleration_lower is not None:
+                        existing_lower = (
+                            self._vp_step_acceleration_lower_constraints.get(
+                                idx, -math.inf
+                            )
+                        )
+                        self._vp_step_acceleration_lower_constraints[idx] = max(
+                            float(existing_lower), float(acceleration_lower)
+                        )
                 else:
                     if self._reject_unsupported_vp_candidates():
                         raise UnsupportedVPCandidateError(
@@ -1544,7 +1807,7 @@ class VPConstraintExtraction:
                     )
                 if (
                     getattr(self, "_vp_repair_mode", "deceleration")
-                    != "acceleration"
+                    == "deceleration"
                 ):
                     v_max_list.append(follow_velocity)
                 # print('v_max candidates at time step {}: {}'.format(time_step, v_max_list))
@@ -1555,7 +1818,7 @@ class VPConstraintExtraction:
 
         return s_min, s_max, v_min, v_max
 
-    def _constraint_not_break_abruptly(self, prop):
+    def _constraint_not_break_abruptly(self, prop, apply_globally=True):
         for predicate in prop.children:
             if "abrupt" not in getattr(predicate, "base_name", ""):
                 continue
@@ -1568,11 +1831,14 @@ class VPConstraintExtraction:
             # compliant, so retain the same small physical-unit margin as the
             # SMT/manual constraint implementation.
             strict_margin = 1.0e-2
-            qp_veh_config.a_lon_min = max(
+            acceleration_lower = max(
                 qp_veh_config.a_lon_min,
                 float(a_abrupt) + strict_margin,
             )
-            return
+            if apply_globally:
+                qp_veh_config.a_lon_min = acceleration_lower
+            return acceleration_lower
+        return None
 
     def _extract_intersection_constraints_manually(
         self,
@@ -1603,10 +1869,14 @@ class VPConstraintExtraction:
         # through two CLCSs cannot move it above the first reachable state.
         s_min = np.full(horizon, -math.inf)
         s_max = np.ones(horizon) * max(lane_start, lane_end)
-        if getattr(self, "_vp_repair_mode", "deceleration") == "acceleration":
+        if getattr(self, "_vp_repair_mode", "deceleration") in {
+            "acceleration",
+            "bridge",
+        }:
             # The recorded violating trajectory may stop inside the conflict
-            # area.  Its final lane progress is not a physical upper bound for
-            # the route-extended acceleration reference path.
+            # area, and round-tripping its endpoint through the lane CLCS can
+            # alias to an earlier branch.  Acceleration and bridge modes use
+            # trajectory-coordinate caps below instead.
             s_max[:] = math.inf
         v_min = np.zeros(horizon)
         v_max = np.ones(horizon) * math.inf
@@ -1619,7 +1889,10 @@ class VPConstraintExtraction:
             float(ref_path[-1][0]),
             float(ref_path[-1][1]),
         )[0]
-        if getattr(self, "_vp_repair_mode", "deceleration") == "acceleration":
+        if getattr(self, "_vp_repair_mode", "deceleration") in {
+            "acceleration",
+            "bridge",
+        }:
             ct_s_max = float(trajectory_clcs.length())
         trajectory_s_min_cap = np.zeros(horizon)
         trajectory_s_max_cap = np.ones(horizon) * ct_s_max
@@ -1640,6 +1913,24 @@ class VPConstraintExtraction:
                 all_states, propositions=constraint_propositions
             )
         self._last_extraction_debug = []
+        bridge_boxes = None
+        bridge_reference_s = None
+        bridge_conflict_branches = {}
+        if getattr(self, "_vp_repair_mode", "deceleration") == "bridge":
+            bridge_boxes = self._get_bridge_reachability_boxes(
+                all_states,
+                trajectory_clcs,
+                float(self.config.scenario.dt),
+            )
+            bridge_reference_s = np.asarray(
+                [
+                    trajectory_clcs.convert_to_curvilinear_coords(
+                        float(state.position[0]), float(state.position[1])
+                    )[0]
+                    for state in all_states
+                ],
+                dtype=float,
+            )
         selected_constraint_kinds = {
             proposition_constraint_kind(prop) for prop in constraint_propositions
         }
@@ -1781,6 +2072,40 @@ class VPConstraintExtraction:
                             trajectory_s_min_cap=trajectory_s_min_cap,
                             trajectory_s_max_cap=trajectory_s_max_cap,
                             index=idx,
+                            reachable_s=(
+                                None
+                                if bridge_boxes is None
+                                else (
+                                    float(
+                                        bridge_boxes.intersection_lower[
+                                            time_step
+                                            - int(all_states[0].time_step),
+                                            0,
+                                        ]
+                                    ),
+                                    float(
+                                        bridge_boxes.intersection_upper[
+                                            time_step
+                                            - int(all_states[0].time_step),
+                                            0,
+                                        ]
+                                    ),
+                                )
+                            ),
+                            reference_s=(
+                                None
+                                if bridge_reference_s is None
+                                else float(
+                                    bridge_reference_s[
+                                        time_step - int(all_states[0].time_step)
+                                    ]
+                                )
+                            ),
+                            terminal_s=(
+                                None
+                                if bridge_reference_s is None
+                                else float(bridge_reference_s[-1])
+                            ),
                         )
                     )
                     if not prop_debug_recorded:
@@ -1827,7 +2152,75 @@ class VPConstraintExtraction:
                     repair_mode = getattr(
                         self, "_vp_repair_mode", "deceleration"
                     )
-                    if repair_mode == "acceleration":
+                    if repair_mode == "bridge":
+                        branch = bridge_conflict_branches.get(id(prop))
+                        if branch is None:
+                            active_step = temporal_steps[id(prop)].start
+                            active_index = int(
+                                active_step - all_states[0].time_step
+                            )
+                            reachable_lower = float(
+                                bridge_boxes.intersection_lower[
+                                    active_index, 0
+                                ]
+                            )
+                            reachable_upper = float(
+                                bridge_boxes.intersection_upper[
+                                    active_index, 0
+                                ]
+                            )
+                            reference_s = float(
+                                bridge_reference_s[active_index]
+                            )
+                            terminal_reference_s = float(
+                                bridge_reference_s[-1]
+                            )
+                            before_feasible = reachable_lower <= before_upper
+                            after_feasible = reachable_upper >= after_lower
+                            if (
+                                terminal_reference_s >= after_lower
+                                and after_feasible
+                            ):
+                                # The fixed suffix is already beyond the
+                                # conflict region.  Select its spatial branch
+                                # so the bridge does not have to leave and then
+                                # re-enter the terminal side.
+                                branch = "bridge_after_conflict_lower"
+                            elif (
+                                terminal_reference_s <= before_upper
+                                and before_feasible
+                            ):
+                                branch = "bridge_before_conflict_upper"
+                            elif after_feasible and not before_feasible:
+                                branch = "bridge_after_conflict_lower"
+                            elif before_feasible and not after_feasible:
+                                branch = "bridge_before_conflict_upper"
+                            elif before_feasible and after_feasible:
+                                distance_before = max(
+                                    0.0, reference_s - float(before_upper)
+                                )
+                                distance_after = max(
+                                    0.0, float(after_lower) - reference_s
+                                )
+                                branch = (
+                                    "bridge_before_conflict_upper"
+                                    if distance_before <= distance_after
+                                    else "bridge_after_conflict_lower"
+                                )
+                            else:
+                                # Preserve an explicit contradiction for this
+                                # SAT candidate.  The LP will reject it.
+                                branch = "bridge_conflict_unreachable"
+                            bridge_conflict_branches[id(prop)] = branch
+                        if branch == "bridge_after_conflict_lower":
+                            trajectory_s_min_cap[idx] = max(
+                                trajectory_s_min_cap[idx], after_lower
+                            )
+                        else:
+                            trajectory_s_max_cap[idx] = min(
+                                trajectory_s_max_cap[idx], before_upper
+                            )
+                    elif repair_mode == "acceleration":
                         semantic_builder = getattr(
                             self, "_semantic_in_region_builder", None
                         )
@@ -1990,6 +2383,9 @@ class VPConstraintExtraction:
         trajectory_s_min_cap,
         trajectory_s_max_cap,
         index,
+        reachable_s=None,
+        reference_s=None,
+        terminal_s=None,
     ):
         """Keep the ego outside a certified predicate-true ``s`` region.
 
@@ -2024,7 +2420,11 @@ class VPConstraintExtraction:
                     evaluator,
                     str(proposition.name),
                     int(time_step),
-                    reachable=(float(start_s), float(start_s)),
+                    reachable=(
+                        (float(start_s), float(start_s))
+                        if reachable_s is None
+                        else tuple(float(value) for value in reachable_s)
+                    ),
                 )
                 region = estimate.region
         except Exception as exc:
@@ -2045,6 +2445,52 @@ class VPConstraintExtraction:
 
         margin = 1.0e-6
         repair_mode = getattr(self, "_vp_repair_mode", "deceleration")
+        if repair_mode == "bridge":
+            before_boundary = min(float(item.lower) for item in intervals) - margin
+            after_boundary = max(float(item.upper) for item in intervals) + margin
+            reachable_lower, reachable_upper = (
+                (float(start_s), float(start_s))
+                if reachable_s is None
+                else tuple(float(value) for value in reachable_s)
+            )
+            before_feasible = reachable_lower <= before_boundary
+            after_feasible = reachable_upper >= after_boundary
+
+            if terminal_s is not None and terminal_s >= after_boundary and after_feasible:
+                branch = "bridge_after_region"
+            elif terminal_s is not None and terminal_s <= before_boundary and before_feasible:
+                branch = "bridge_before_region"
+            elif after_feasible and not before_feasible:
+                branch = "bridge_after_region"
+            elif before_feasible and not after_feasible:
+                branch = "bridge_before_region"
+            elif before_feasible and after_feasible:
+                nominal_s = float(start_s if reference_s is None else reference_s)
+                branch = (
+                    "bridge_before_region"
+                    if max(0.0, nominal_s - before_boundary)
+                    <= max(0.0, after_boundary - nominal_s)
+                    else "bridge_after_region"
+                )
+            else:
+                trajectory_s_min_cap[index] = max(
+                    trajectory_s_min_cap[index], after_boundary
+                )
+                trajectory_s_max_cap[index] = min(
+                    trajectory_s_max_cap[index], before_boundary
+                )
+                return "bridge_region_unreachable", None, region.source
+
+            if branch == "bridge_after_region":
+                trajectory_s_min_cap[index] = max(
+                    trajectory_s_min_cap[index], after_boundary
+                )
+                return branch, after_boundary, region.source
+            trajectory_s_max_cap[index] = min(
+                trajectory_s_max_cap[index], before_boundary
+            )
+            return branch, before_boundary, region.source
+
         if repair_mode == "acceleration":
             boundary = max(float(item.upper) for item in intervals) + margin
             if float(start_s) >= boundary:
@@ -2090,7 +2536,19 @@ class VPConstraintExtraction:
             wheelbase = self._get_planner_wheelbase()
 
         conflict_interval = None
-        if geometry_mode:
+        # The predicate is the monitor's shape-lanelet test; its sampled
+        # interval is the primary geometry (9.20).  The legacy / mapped
+        # intervals remain fallbacks when it is unavailable.
+        sampled = self._sampled_monitor_conflict_interval_on_trajectory(
+            world=world,
+            ego_vehicle=ego,
+            target_vehicle=target,
+            ref_path=ref_path,
+            trajectory_clcs=trajectory_clcs,
+        )
+        if sampled is not None:
+            conflict_interval = (sampled[0], sampled[1], "monitor_sampled")
+        elif geometry_mode:
             monitor_interval = self._monitor_conflict_interval_on_trajectory(
                 world=world,
                 ego_vehicle=ego,
@@ -2180,6 +2638,26 @@ class VPConstraintExtraction:
             if interval.count == 0:
                 continue
             constraint_kind = proposition_constraint_kind(prop)
+            if (
+                set(self.config.repair.rules) == {"R_IN1"}
+                and constraint_kind is None
+            ):
+                # Retain the original IN1 guard and legacy stop-line aliases
+                # used by external tests/configurations.  All genuinely fixed
+                # non-stop-line facts must be rejected instead of silently
+                # reaching an unconstrained LP.
+                if "stop_line" in str(prop.name):
+                    continue
+                self._last_extraction_debug.append(
+                    {
+                        "proposition": prop.name,
+                        "kind": "unsupported_in1_non_stop_line",
+                    }
+                )
+                raise UnsupportedVPCandidateError(
+                    "IN1 SAT candidate selects a non-stop-line predicate "
+                    f"without a VP constraint: {prop.name} ({prop.alphabet})."
+                )
             if (
                 constraint_kind is None
                 and "in_intersection_conflict_area__0_1" in str(prop.name)
@@ -2367,7 +2845,10 @@ class VPConstraintExtraction:
         current state.  An empty outer cover means the literal is already
         guaranteed and contributes no position bound.
         """
-        if getattr(self, "_vp_repair_mode", "deceleration") != "deceleration":
+        if getattr(self, "_vp_repair_mode", "deceleration") not in {
+            "deceleration",
+            "bridge",
+        }:
             raise UnsupportedVPCandidateError(
                 "Negative in-same-lane acceleration constraint has no "
                 f"monotone pre-entry branch: {proposition.name}."
@@ -2726,13 +3207,36 @@ class VPConstraintExtraction:
         return s, follow_velocity
 
     def _rg1_safe_distance_lead_ids(self, time_step):
-        """Return every lead whose RG1 implication antecedent is active.
+        """Return only the target vehicle of the current RG1 obligation.
 
-        The quantified monitor reports only the vehicle producing the original
-        minimum robustness.  After VP changes the ego progress, a different
-        front vehicle can become the minimum.  Constraining only ``other_id``
-        therefore does not represent the universal RG1 formula.  The strictest
-        bound among all active leads is selected by the caller for each frame.
+        Whether the selected safe-distance proposition needs an LP row at
+        ``time_step`` is decided exclusively by
+        :meth:`_temporal_constraint_steps`.  That method evaluates the full
+        Boolean rule with the SAT-selected proposition left unknown and drops
+        the frame only when the other reachable predicate estimates already
+        prove the rule true.  Re-estimating the antecedent here would create a
+        second, potentially inconsistent constraint mask.
+        """
+        if list(getattr(self.config.repair, "rules", ())) != ["R_G1"]:
+            return None
+        target_id = getattr(self.rule_monitor, "other_id", None)
+        try:
+            target_id = int(target_id)
+            target = self.rule_monitor.world.vehicle_by_id(target_id)
+        except (AttributeError, KeyError, TypeError, ValueError):
+            return ()
+        if not self._vehicle_has_valid_time_step(target, int(time_step)):
+            return ()
+        return (target_id,)
+
+    def _rg1_safe_distance_lead_ids_legacy(self, time_step):
+        """Return the target lead when this repair obligation may be active.
+
+        One VP repair call addresses the concrete counterexample selected by
+        the monitor, namely ``rule_monitor.other_id``.  Other quantified
+        vehicles belong to separate repair obligations; including every
+        unknown vehicle in this LP makes a single repair spuriously solve the
+        whole quantified scene at once.
 
         ``None`` is reserved for non-RG1 formulas.  An empty tuple means that
         no lead activates the RG1 antecedent at this frame.
@@ -2740,9 +3244,13 @@ class VPConstraintExtraction:
         if list(getattr(self.config.repair, "rules", ())) != ["R_G1"]:
             return None
 
+        repair_mode = getattr(self, "_vp_repair_mode", "deceleration")
+        if repair_mode == "bridge":
+            return self._rg1_reachable_safe_distance_lead_ids(time_step)
+
         cache = getattr(self, "_rg1_safe_distance_lead_cache", None)
         monitor = self.rule_monitor
-        cache_key = (id(monitor), monitor.other_id)
+        cache_key = (id(monitor), monitor.other_id, repair_mode)
         if cache is None or cache.get("key") != cache_key:
             try:
                 rule_index = monitor._rules.index("R_G1")
@@ -2760,7 +3268,13 @@ class VPConstraintExtraction:
                 same_by_vehicle = by_kind["same"]
                 cutin_by_vehicle = by_kind.get("cutin", {})
                 active_by_index = {}
-                candidate_ids = set(front_by_vehicle) & set(same_by_vehicle)
+                target_id = monitor.other_id
+                candidate_ids = (
+                    {target_id}
+                    if target_id in front_by_vehicle
+                    and target_id in same_by_vehicle
+                    else set()
+                )
                 for candidate_id in candidate_ids:
                     front = front_by_vehicle[candidate_id]
                     same = same_by_vehicle[candidate_id]
@@ -2774,15 +3288,16 @@ class VPConstraintExtraction:
                         ):
                             active_by_index.setdefault(index, []).append(candidate_id)
 
+                last_index = max(
+                    (len(values) for values in same_by_vehicle.values()),
+                    default=0,
+                )
                 # Deceleration can only delay the ego's longitudinal passage
                 # through a lane/front relation boundary.  Consequently an
                 # antecedent that was active on the recorded trajectory may
-                # remain active at later frames on a repaired trajectory.
-                # Use the causal prefix closure so those delayed obligations
-                # are not silently dropped at the nominal boundary.
+                # remain active at later frames.
                 active_prefix = set()
                 active_with_closure = {}
-                last_index = max((len(values) for values in same_by_vehicle.values()), default=0)
                 for index in range(last_index):
                     active_prefix.update(active_by_index.get(index, ()))
                     active_with_closure[index] = tuple(sorted(active_prefix))
@@ -2801,6 +3316,180 @@ class VPConstraintExtraction:
             return None
         relative_step = int(time_step - monitor.start_time_step)
         return cache["active_by_index"].get(relative_step, ())
+
+    def _rg1_reachable_safe_distance_lead_ids(self, time_step):
+        """Return the target lead if its RG1 antecedent may hold in the box.
+
+        Constraint extraction must not reuse the antecedent truth values of
+        the recorded ego trajectory: changing longitudinal progress can move
+        ``in_front_of`` and ``in_same_lane`` boundaries.  A target is retained
+        unless semantic reachability proves at least one of those two
+        antecedent atoms false over the complete forward/backward box.
+
+        The cut-in grace disjunct is deliberately not used to remove a target
+        yet.  Proving its past-time ``once`` expression true for every
+        reachable trajectory requires history-conditioned propagation.  The
+        conservative choice is therefore to enforce safe distance whenever
+        front-and-same-lane may hold for the selected ``other_id``.
+        """
+        cache = getattr(self, "_rg1_reachable_lead_cache", None)
+        monitor = self.rule_monitor
+        cache_key = (
+            id(monitor),
+            id(getattr(self, "_semantic_in_region_builder", None)),
+            getattr(monitor, "other_id", None),
+            int(time_step),
+        )
+        if cache is not None and cache_key in cache:
+            return cache[cache_key]
+        if cache is None:
+            cache = self._rg1_reachable_lead_cache = {}
+
+        ego_id = int(self.ego_vehicle.obstacle_id)
+        world = monitor.world
+        evaluators = {}
+        for proposition in getattr(monitor, "proposition_nodes", ()) or ():
+            if getattr(proposition, "source_rule", None) != "R_G1":
+                continue
+            for predicate in getattr(proposition, "children", ()) or ():
+                evaluator = getattr(predicate, "evaluator", None)
+                candidates = (
+                    getattr(predicate, "base_name", None),
+                    getattr(predicate, "name", None),
+                    getattr(evaluator, "predicate_name", None),
+                )
+                for candidate in candidates:
+                    if candidate is None:
+                        continue
+                    base_name = predicate_base_name(candidate)
+                    if base_name in {"in_front_of", "in_same_lane"}:
+                        evaluators.setdefault(base_name, evaluator)
+
+        try:
+            builder, _ = self._ensure_semantic_in_region_builder()
+        except Exception:
+            builder = None
+
+        possible_leads = []
+        diagnostics = []
+        reachable_interval = (
+            None
+            if builder is None
+            else getattr(builder, "reachable_by_time", {}).get(int(time_step))
+        )
+        target_id = getattr(monitor, "other_id", None)
+        try:
+            target_vehicle = world.vehicle_by_id(int(target_id))
+        except (AttributeError, KeyError, TypeError, ValueError):
+            target_vehicle = None
+        vehicles = () if target_vehicle is None else (target_vehicle,)
+        for vehicle in vehicles:
+            candidate_id = int(vehicle.id)
+            if not self._vehicle_has_valid_time_step(vehicle, int(time_step)):
+                continue
+
+            front_domain = UNKNOWN_DOMAIN
+            same_domain = UNKNOWN_DOMAIN
+            front_region = None
+            same_region = None
+            front_source = "unavailable"
+            same_source = "unavailable"
+            if (
+                builder is not None
+                and evaluators.get("in_front_of") is not None
+                and evaluators.get("in_same_lane") is not None
+            ):
+                try:
+                    front_estimate = builder.estimate_frame(
+                        evaluators["in_front_of"],
+                        "in_front_of__0_1",
+                        int(time_step),
+                        vehicle_ids=(ego_id, candidate_id),
+                    )
+                    same_estimate = builder.estimate_frame(
+                        evaluators["in_same_lane"],
+                        "in_same_lane__0_1",
+                        int(time_step),
+                        vehicle_ids=(ego_id, candidate_id),
+                    )
+                    front_domain = front_estimate.domain
+                    same_domain = same_estimate.domain
+                    # Some predicate estimators (and lightweight test
+                    # doubles) only provide a Boolean domain.  The region is
+                    # an optional refinement used to preserve the shared
+                    # dependence on ego progress; absence of it must not
+                    # discard an otherwise valid domain estimate.
+                    front_region = getattr(front_estimate, "region", None)
+                    same_region = getattr(same_estimate, "region", None)
+                    front_source = getattr(front_estimate, "source", "unknown")
+                    same_source = getattr(same_estimate, "source", "unknown")
+                except Exception:
+                    front_domain = UNKNOWN_DOMAIN
+                    same_domain = UNKNOWN_DOMAIN
+
+            may_activate = 1 in front_domain and 1 in same_domain
+            # Marginal predicate domains discard their shared dependence on
+            # ego progress.  Intersect the certified true regions so that
+            # ``front may be true`` and ``same lane may be true`` only retain
+            # a lead when both can hold at the *same* reachable position.
+            if (
+                may_activate
+                and reachable_interval is not None
+                and front_region is not None
+                and same_region is not None
+                and front_region.complete
+                and same_region.complete
+            ):
+                reachable_lower, reachable_upper = map(
+                    float, reachable_interval
+                )
+                may_activate = any(
+                    max(
+                        float(front_interval.lower),
+                        float(same_interval.lower),
+                        reachable_lower,
+                    )
+                    <= min(
+                        float(front_interval.upper),
+                        float(same_interval.upper),
+                        reachable_upper,
+                    )
+                    for front_interval in front_region.outer_true
+                    for same_interval in same_region.outer_true
+                )
+            if may_activate:
+                possible_leads.append(candidate_id)
+            diagnostics.append(
+                {
+                    "time_step": int(time_step),
+                    "lead_id": candidate_id,
+                    "front_domain": tuple(sorted(front_domain)),
+                    "same_lane_domain": tuple(sorted(same_domain)),
+                    "front_source": front_source,
+                    "same_lane_source": same_source,
+                    "front_region_complete": bool(
+                        front_region is not None and front_region.complete
+                    ),
+                    "same_lane_region_complete": bool(
+                        same_region is not None and same_region.complete
+                    ),
+                    "may_activate": bool(may_activate),
+                }
+            )
+
+        result = tuple(sorted(possible_leads))
+        cache[cache_key] = result
+        leads_by_time = getattr(
+            self, "_last_rg1_reachable_leads_by_time", None
+        )
+        if leads_by_time is None:
+            leads_by_time = self._last_rg1_reachable_leads_by_time = {}
+        leads_by_time[int(time_step)] = result
+        debug = getattr(self, "_last_rg1_reachable_lead_debug", None)
+        if debug is None:
+            debug = self._last_rg1_reachable_lead_debug = []
+        debug.extend(diagnostics)
+        return result
 
     def _convert_lanelet_constraints_to_trajectory_constraints(
         self,
@@ -2865,7 +3554,7 @@ class VPConstraintExtraction:
                 max_cart_to_traj = ct_s_max
             if (
                 getattr(self, "_vp_repair_mode", "deceleration")
-                == "acceleration"
+                in {"acceleration", "bridge"}
                 and not np.isfinite(s_max[i])
             ):
                 max_cart_to_traj = ct_s_max
@@ -3523,7 +4212,10 @@ class VPConstraintExtraction:
                     continue
                 lanelet = network.find_lanelet_by_id(lanelet_id)
                 if LaneletType.INTERSECTION in lanelet.lanelet_type:
-                    conflict_shapes.append(lanelet.polygon.shapely_object)
+                    # The monitor assigns lanelets with ``find_lanelet_by_shape``,
+                    # which tests the buffered polygons of its STRtree.
+                    buffered = getattr(network, "_buffered_polygons", None) or {}
+                    conflict_shapes.append(buffered.get(lanelet_id, lanelet.polygon.shapely_object))
             if not conflict_shapes:
                 return None
             conflict_polygon = shapely.unary_union(conflict_shapes)
@@ -3589,9 +4281,15 @@ class VPConstraintExtraction:
             ).shapely_object
             return bool(shapely.intersects(occupancy, conflict_polygon))
 
+        # A conflict run touching an end of the path cannot be left (entered
+        # from before) on this path: the shape still occupies the conflict
+        # lanelets there.  Return an unreachable bound instead of the path end
+        # (a candidate parked at the path end was taken as "after the region"
+        # although the monitor still reports the conflict area).
+        unreachable = 1.0e3
         first_hit = int(hit_indices[0])
         if first_hit == 0:
-            before_upper = float(progress[0]) - safety_margin
+            before_upper = float(progress[0]) - unreachable
         else:
             lower = float(progress[first_hit - 1])
             upper = float(progress[first_hit])
@@ -3605,7 +4303,7 @@ class VPConstraintExtraction:
 
         last_hit = int(hit_indices[-1])
         if last_hit == len(progress) - 1:
-            after_lower = float(progress[-1]) + safety_margin
+            after_lower = float(progress[-1]) + unreachable
         else:
             lower = float(progress[last_hit])
             upper = float(progress[last_hit + 1])

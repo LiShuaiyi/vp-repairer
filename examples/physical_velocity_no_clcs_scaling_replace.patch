@@ -1,0 +1,13 @@
+diff --git a/crrepairer/repairer/vp/constraints.py b/crrepairer/repairer/vp/constraints.py
+--- a/crrepairer/repairer/vp/constraints.py
++++ b/crrepairer/repairer/vp/constraints.py
+@@ -2851,8 +2851,8 @@ class VPConstraintExtraction:
+             if trajectory_s_max_cap is not None:
+                 s_max_traj = min(s_max_traj, trajectory_s_max_cap[i])
+             estimated_s_max.append(s_max_traj)
+-            estimated_v_max.append(v_max[i] * rmin)
+-            estimated_v_min.append(v_min[i] * rmax)
++            estimated_v_max.append(v_max[i])
++            estimated_v_min.append(v_min[i])
+ 
+         lane_progress_samples = np.asarray(

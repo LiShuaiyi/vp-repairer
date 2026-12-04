@@ -1,0 +1,2 @@
+group,scenario_id,scenario_path,ego_id,rule,error,horizon,dt,tv,limits,guided_success,rejoin_at_end_success,attempt_count,case_wall_time
+in3,DEU_AachenFrankenburg-1_223120_T-3139,/data_linux/Lab/commonroad-repairer-vp-demo-connectback/scenarios/experiment_scenarios/ind_converter_2026/DEU_AachenFrankenburg-1_223120_T-3139.xml,10294,R_IN3_hand_draft,,19,0.2,14,"[-8.0, 3.0, -10.0, 10.0, 50.8]",,False,1,2.4791297912597656

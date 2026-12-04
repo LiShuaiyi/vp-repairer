@@ -1,0 +1,42 @@
+diff --git a/crrepairer/repairer/vp/constraints.py b/crrepairer/repairer/vp/constraints.py
+--- a/crrepairer/repairer/vp/constraints.py
++++ b/crrepairer/repairer/vp/constraints.py
+@@ -2658,25 +2658,35 @@ class VPConstraintExtraction:
+-        # All vehicles must use one common longitudinal axis here.  A
+-        # vehicle's monitor ``rear_s`` may belong to a different lane segment
+-        # and therefore cannot be converted as a scalar in ``lanelet_clcs``.
+-        lead_extrema = occupancy_s_extrema(vehicle_lead)
+-        follow_extrema = occupancy_s_extrema(vehicle_follow)
+-        if lead_extrema is None or follow_extrema is None:
+-            return math.inf, math.inf
+-        lead_rear_s = lead_extrema[0]
++        # Prefer the exact longitudinal quantities used by the monitor.  Its
++        # RG1 robustness directly subtracts these scalars even when the two
++        # vehicles are represented by different route-lane objects.
++        lead_rear_s = vehicle_lead.rear_s(time_step)
++        follow_front_s = vehicle_follow.front_s(time_step)
+         try:
+             follow_center_s = lanelet_clcs.convert_to_curvilinear_coords(
+                 float(vehicle_follow.states_cr[time_step].position[0]),
+                 float(vehicle_follow.states_cr[time_step].position[1]),
+             )[0]
+         except Exception:
+             return math.inf, math.inf
+-        front_extent = max(0.0, follow_extrema[1] - float(follow_center_s))
++        if lead_rear_s is not None and follow_front_s is not None:
++            front_extent = max(
++                0.0, float(follow_front_s) - float(follow_center_s)
++            )
++        else:
++            # Unusual lane-assignment failures can make monitor boundary
++            # helpers unavailable.  Retain a common-axis footprint fallback
++            # rather than silently using center points as vehicle boundaries.
++            lead_extrema = occupancy_s_extrema(vehicle_lead)
++            follow_extrema = occupancy_s_extrema(vehicle_follow)
++            if lead_extrema is None or follow_extrema is None:
++                return math.inf, math.inf
++            lead_rear_s = lead_extrema[0]
++            front_extent = max(
++                0.0, follow_extrema[1] - float(follow_center_s)
++            )
+         s = float(lead_rear_s) - safe_distance - front_extent - delta_s

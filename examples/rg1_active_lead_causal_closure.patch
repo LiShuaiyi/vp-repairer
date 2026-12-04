@@ -1,0 +1,27 @@
+diff --git a/crrepairer/repairer/vp/constraints.py b/crrepairer/repairer/vp/constraints.py
+--- a/crrepairer/repairer/vp/constraints.py
++++ b/crrepairer/repairer/vp/constraints.py
+@@ -2704,10 +2704,19 @@ class VPConstraintExtraction:
+                         ):
+                             active_by_index.setdefault(index, []).append(candidate_id)
+ 
++                # Deceleration can only delay the ego's longitudinal passage
++                # through a lane/front relation boundary.  Consequently an
++                # antecedent that was active on the recorded trajectory may
++                # remain active at later frames on a repaired trajectory.
++                # Use the causal prefix closure so those delayed obligations
++                # are not silently dropped at the nominal boundary.
++                active_prefix = set()
++                active_with_closure = {}
++                last_index = max((len(values) for values in same_by_vehicle.values()), default=0)
++                for index in range(last_index):
++                    active_prefix.update(active_by_index.get(index, ()))
++                    active_with_closure[index] = tuple(sorted(active_prefix))
+                 cache = {
+                     "key": cache_key,
+-                    "active_by_index": {
+-                        index: tuple(sorted(lead_ids))
+-                        for index, lead_ids in active_by_index.items()
+-                    },
++                    "active_by_index": active_with_closure,
+                 }

@@ -1,0 +1,2 @@
+group,scenario_id,scenario_path,ego_id,rule,error,horizon,dt,tv,limits,pre_turning_samples,pre_turning_samples_cpu,guided_success,rejoin_at_end_success,attempt_count,case_wall_time
+in4,DEU_AachenBendplatz-1_162280_T-2299,/data_linux/Lab/commonroad-repairer-vp-demo-connectback/scenarios/experiment_scenarios/ind_2024/DEU_AachenBendplatz-1_162280_T-2299.xml,10179,R_IN4,,19,0.2,12,"[-8.0, 3.0, -10.0, 10.0, 50.8]",True,0.005724654999999856,,False,1,9.385368347167969

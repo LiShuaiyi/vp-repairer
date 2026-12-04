@@ -121,7 +121,10 @@ class VPUtils:
 
     def _collect_candidate_predicate_debug(self, world, candidate_tv):
         """Collect a small robustness trace around TV when explicitly requested."""
-        if not os.environ.get("CRREPAIR_VP_PREDICATE_DEBUG"):
+        if not (
+            os.environ.get("CRREPAIR_VP_PREDICATE_DEBUG")
+            or os.environ.get("CRREPAIR_VP_FEASIBILITY_DEBUG")
+        ):
             return
 
         diagnostic = {

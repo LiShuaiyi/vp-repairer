@@ -1,0 +1,12 @@
+diff --git a/crrepairer/repairer/vp/constraints.py b/crrepairer/repairer/vp/constraints.py
+--- a/crrepairer/repairer/vp/constraints.py
++++ b/crrepairer/repairer/vp/constraints.py
+@@ -1548,6 +1548,6 @@ class VPConstraintExtraction:
+ 
+             v_max[idx] = min(v_max_list) if v_max_list else math.inf
+-            s_max[idx] = min(s_max_list) if s_max_list else max(lane_start, lane_end)
+-            s_min[idx] = max(s_min_list) if s_min_list else min(lane_start, lane_end)
++            s_max[idx] = min(s_max_list) if s_max_list else s_max[idx]
++            s_min[idx] = max(s_min_list) if s_min_list else s_min[idx]
+ 
+         return s_min, s_max, v_min, v_max

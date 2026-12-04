@@ -36,6 +36,7 @@ from crrepairer.repairer.smt_repairer import SMTTrajectoryRepairer
 from crrepairer.repairer.vp_repairer import VPTrajectoryRepairer
 from crrepairer.smt.monitor_wrapper import STLRuleMonitor
 from crrepairer.utils.configuration import RepairerConfiguration
+from crrepairer.utils.highd_raw_extension import extend_highd_scenario_from_raw
 from crrepairer.utils.repair import retrieve_ego_vehicle
 
 from batch_test_vp_repairer_in3_in5_generated import (
@@ -60,6 +61,22 @@ VP_SAT_SOLVER_MODE_ENV = "CRREPAIR_VP_SAT_SOLVER_MODE"
 VP_EXTEND_ACCELERATION_REFERENCE_ENV = (
     "CRREPAIR_VP_EXTEND_ACCELERATION_REFERENCE_PATH"
 )
+VP_BRIDGE_MODE_ENV = "CRREPAIR_VP_BRIDGE_MODE"
+VP_BRIDGE_FIX_TERMINAL_ACCELERATION_ENV = (
+    "CRREPAIR_VP_BRIDGE_FIX_TERMINAL_ACCELERATION"
+)
+VP_BRIDGE_TERMINAL_POSITION_TOLERANCE_ENV = (
+    "CRREPAIR_VP_BRIDGE_TERMINAL_POSITION_TOLERANCE"
+)
+VP_BRIDGE_TERMINAL_VELOCITY_TOLERANCE_ENV = (
+    "CRREPAIR_VP_BRIDGE_TERMINAL_VELOCITY_TOLERANCE"
+)
+VP_HIGHD_APPEND_STEPS_ENV = "CRREPAIR_VP_HIGHD_APPEND_STEPS"
+VP_HIGHD_RAW_ROOT_ENV = "CRREPAIR_VP_HIGHD_RAW_ROOT"
+VP_HIGHD_ALLOW_PARTIAL_ENV = "CRREPAIR_VP_HIGHD_ALLOW_PARTIAL"
+VP_HIGHD_BACKFILL_PREFIX_ENV = "CRREPAIR_VP_HIGHD_BACKFILL_PREFIX"
+VP_HIGHD_TARGET_FINAL_STEP_ENV = "CRREPAIR_VP_HIGHD_TARGET_FINAL_STEP"
+VP_HIGHD_WINDOW_START_STEP_ENV = "CRREPAIR_VP_HIGHD_WINDOW_START_STEP"
 IN3_RULE_VARIANT_ENV = "CRREPAIR_BATCH_IN3_RULE_VARIANT"
 IN3_RULE_VARIANTS = ("full", "hand_draft")
 BATCH_CASE_OUTPUT_ROOT_ENV = "CRREPAIR_BATCH_CASE_OUTPUT_ROOT"
@@ -187,6 +204,9 @@ def configure_in3_rule_variant(variant: str):
     rule = "R_IN3" if variant == "full" else "R_IN3_hand_draft"
     RULE_SPECS["in3"]["rule_label"] = rule
     RULE_SPECS["in3"]["rules"] = [rule]
+    RULE_SPECS["in3"]["intersection_type"] = (
+        "dataset" if variant == "full" else "hand_draft"
+    )
 
 
 configure_in3_rule_variant(os.environ.get(IN3_RULE_VARIANT_ENV, "full"))
@@ -201,6 +221,18 @@ FIELDNAMES = [
     "planner",
     "constraint_mode",
     "sat_solver_mode",
+    "bridge_mode",
+    "bridge_fix_terminal_acceleration",
+    "bridge_terminal_position_tolerance",
+    "bridge_terminal_velocity_tolerance",
+    "highd_append_steps",
+    "highd_backfill_prefix",
+    "highd_target_final_step",
+    "highd_window_start_step",
+    "highd_actual_final_step",
+    "highd_actual_prepended_steps",
+    "highd_actual_appended_steps",
+    "highd_full_target_horizon",
     "extend_acceleration_reference_path",
     "attempted_smt_configurations",
     "use_mpr",
@@ -212,6 +244,7 @@ FIELDNAMES = [
     "successful_repair_mode",
     "deceleration_iterations",
     "acceleration_iterations",
+    "bridge_iterations",
     "tv",
     "tc",
     "updated_tv",
@@ -360,6 +393,34 @@ def empty_result(group, case, repairer_type, planner, constraint_mode):
             "planner": planner,
             "constraint_mode": constraint_mode,
             "sat_solver_mode": solver_mode(group, repairer_type),
+            "bridge_mode": (
+                os.environ.get(VP_BRIDGE_MODE_ENV, "0").strip().lower()
+                in {"1", "true", "yes", "on"}
+                if repairer_type == "vp"
+                else ""
+            ),
+            "bridge_fix_terminal_acceleration": "",
+            "bridge_terminal_position_tolerance": "",
+            "bridge_terminal_velocity_tolerance": "",
+            "highd_append_steps": int(
+                os.environ.get(VP_HIGHD_APPEND_STEPS_ENV, "0") or 0
+            ),
+            "highd_backfill_prefix": (
+                os.environ.get(VP_HIGHD_BACKFILL_PREFIX_ENV, "0")
+                .strip()
+                .lower()
+                in {"1", "true", "yes", "on"}
+            ),
+            "highd_target_final_step": os.environ.get(
+                VP_HIGHD_TARGET_FINAL_STEP_ENV, ""
+            ),
+            "highd_window_start_step": os.environ.get(
+                VP_HIGHD_WINDOW_START_STEP_ENV, "0"
+            ),
+            "highd_actual_final_step": "",
+            "highd_actual_prepended_steps": "",
+            "highd_actual_appended_steps": "",
+            "highd_full_target_horizon": "",
             "extend_acceleration_reference_path": (
                 extend_acceleration_reference_path_enabled()
                 if repairer_type == "vp"
@@ -373,6 +434,7 @@ def empty_result(group, case, repairer_type, planner, constraint_mode):
             "successful_repair_mode": "",
             "deceleration_iterations": 0,
             "acceleration_iterations": 0,
+            "bridge_iterations": 0,
             "domain_dict_size": 0,
             "predicate_value_estimate_time": 0.0,
             "vp_planning_time": 0.0,
@@ -428,9 +490,76 @@ def build_config(group, case, repairer_type, planner, constraint_mode):
     # default; this unified benchmark runner opts into strict behavior.
     config.repair.allow_planner_fallback = repairer_type != "smt"
     config.repair.sat_solver_mode = solver_mode(group, repairer_type)
+    config.repair.bridge_mode = (
+        repairer_type == "vp"
+        and os.environ.get(VP_BRIDGE_MODE_ENV, "0").strip().lower()
+        in {"1", "true", "yes", "on"}
+    )
+    config.repair.bridge_fix_terminal_acceleration = (
+        os.environ.get(
+            VP_BRIDGE_FIX_TERMINAL_ACCELERATION_ENV, "1"
+        ).strip().lower()
+        not in {"0", "false", "no", "off"}
+    )
+    config.repair.bridge_terminal_position_tolerance = max(
+        0.0,
+        float(
+            os.environ.get(
+                VP_BRIDGE_TERMINAL_POSITION_TOLERANCE_ENV, "0.0"
+            )
+        ),
+    )
+    config.repair.bridge_terminal_velocity_tolerance = max(
+        0.0,
+        float(
+            os.environ.get(
+                VP_BRIDGE_TERMINAL_VELOCITY_TOLERANCE_ENV, "0.0"
+            )
+        ),
+    )
     config.repair.extend_acceleration_reference_path = (
         extend_acceleration_reference_path_enabled()
     )
+    highd_append_steps = int(os.environ.get(VP_HIGHD_APPEND_STEPS_ENV, "0") or 0)
+    highd_backfill_prefix = (
+        os.environ.get(VP_HIGHD_BACKFILL_PREFIX_ENV, "0").strip().lower()
+        in {"1", "true", "yes", "on"}
+    )
+    highd_target_final_text = os.environ.get(
+        VP_HIGHD_TARGET_FINAL_STEP_ENV, ""
+    ).strip()
+    highd_target_final_step = (
+        int(highd_target_final_text) if highd_target_final_text else None
+    )
+    highd_window_start_step = int(
+        os.environ.get(VP_HIGHD_WINDOW_START_STEP_ENV, "0") or 0
+    )
+    if (
+        repairer_type == "vp"
+        and config.repair.bridge_mode
+        and group.startswith("rg")
+        and highd_append_steps > 0
+    ):
+        report = extend_highd_scenario_from_raw(
+            config.scenario,
+            raw_root=os.environ.get(
+                VP_HIGHD_RAW_ROOT_ENV,
+                "/data_linux/Lab/highD-cr-scenarios/highd",
+            ),
+            append_steps=highd_append_steps,
+            ego_id=case["ego_id"],
+            require_full_ego=(
+                os.environ.get(VP_HIGHD_ALLOW_PARTIAL_ENV, "0").strip().lower()
+                not in {"1", "true", "yes", "on"}
+            ),
+            backfill_prefix=highd_backfill_prefix,
+            target_final_time_step=highd_target_final_step,
+            raw_window_start_step=highd_window_start_step,
+        )
+        config.repair.N_r = (
+            int(report.ego_final_time_step_after) - int(config.repair.t_0) + 1
+        )
+        config.highd_extension_report = report
     lin2025_paper_config = (
         repairer_type == "smt"
         and os.environ.get(LIN2025_PAPER_CONFIG_ENV, "0").strip().lower()
@@ -569,6 +698,39 @@ def run_single_configuration(
             group, case, repairer_type, planner, constraint_mode
         )
         result["use_mpr"] = bool(config.repair.use_mpr)
+        result["bridge_fix_terminal_acceleration"] = (
+            bool(config.repair.bridge_fix_terminal_acceleration)
+            if repairer_type == "vp" and config.repair.bridge_mode
+            else ""
+        )
+        result["bridge_terminal_position_tolerance"] = (
+            float(config.repair.bridge_terminal_position_tolerance)
+            if repairer_type == "vp" and config.repair.bridge_mode
+            else ""
+        )
+        result["bridge_terminal_velocity_tolerance"] = (
+            float(config.repair.bridge_terminal_velocity_tolerance)
+            if repairer_type == "vp" and config.repair.bridge_mode
+            else ""
+        )
+        extension_report = getattr(config, "highd_extension_report", None)
+        if extension_report is not None:
+            result["highd_actual_final_step"] = int(
+                extension_report.ego_final_time_step_after
+            )
+            result["highd_actual_prepended_steps"] = int(
+                extension_report.actual_ego_prepended_steps
+            )
+            result["highd_actual_appended_steps"] = int(
+                extension_report.actual_ego_appended_steps
+            )
+            target_text = str(result["highd_target_final_step"]).strip()
+            result["highd_full_target_horizon"] = (
+                int(extension_report.ego_final_time_step_after)
+                == int(target_text)
+                if target_text
+                else ""
+            )
         result["reach_mode"] = (
             int(os.environ.get("CRREPAIR_SMT_REACH_MODE", "7"))
             if repairer_type == "smt" and constraint_mode == 2
@@ -614,6 +776,9 @@ def run_single_configuration(
         result["acceleration_iterations"] = int(
             phase_iterations.get("acceleration", 0) or 0
         )
+        result["bridge_iterations"] = int(
+            phase_iterations.get("bridge", 0) or 0
+        )
         result["tv"] = getattr(repairer, "tv", "")
         result["tc"] = getattr(repairer, "tc", "")
         result["domain_dict_size"] = len(getattr(repairer, "domain_dict", {}))
@@ -658,6 +823,9 @@ def run_single_configuration(
             )
             result["acceleration_iterations"] = int(
                 phase_iterations.get("acceleration", 0) or 0
+            )
+            result["bridge_iterations"] = int(
+                phase_iterations.get("bridge", 0) or 0
             )
             result["tv"] = getattr(repairer, "tv", "")
             result["tc"] = getattr(repairer, "tc", "")

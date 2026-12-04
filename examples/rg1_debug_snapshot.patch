@@ -1,0 +1,12 @@
+diff --git a/crrepairer/repairer/vp_repairer.py b/crrepairer/repairer/vp_repairer.py
+--- a/crrepairer/repairer/vp_repairer.py
++++ b/crrepairer/repairer/vp_repairer.py
+@@ -830,6 +830,10 @@ class VPTrajectoryRepairer(
+                 "s_max": np.asarray(est_s_max, dtype=float).round(9).tolist(),
+                 "solution_s": np.asarray(sol["s"], dtype=float).round(9).tolist(),
+                 "solution_v": np.asarray(sol["v"], dtype=float).round(9).tolist(),
++                "coupled_sv_upper": [
++                    [int(i), float(beta), float(bound)]
++                    for i, beta, bound in getattr(self, "_vp_coupled_sv_upper_constraints", ())
++                ],
+             }

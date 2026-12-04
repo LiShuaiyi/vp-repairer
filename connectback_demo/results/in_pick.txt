@@ -1,0 +1,8 @@
+in1 DEU_AachenBendplatz-1_155320_T-5339 10335 R_IN1 /data_linux/Lab/commonroad-repairer-vp-demo-connectback/scenarios/experiment_scenarios/ind_2024/DEU_AachenBendplatz-1_155320_T-5339.xml
+in1 DEU_AachenBendplatz-1_75140_T-5159 10203 R_IN1 /data_linux/Lab/commonroad-repairer-vp-demo-connectback/scenarios/experiment_scenarios/ind_2024/DEU_AachenBendplatz-1_75140_T-5159.xml
+in3 DEU_AachenFrankenburg-1_201920_T-1939 10185 R_IN3 /data_linux/Lab/commonroad-repairer-vp-demo-connectback/scenarios/experiment_scenarios/ind_13/DEU_AachenFrankenburg-1_201920_T-1939.xml
+in3 DEU_AachenFrankenburg-1_214320_T-4339 10381 R_IN3 /data_linux/Lab/commonroad-repairer-vp-demo-connectback/scenarios/experiment_scenarios/ind_13/DEU_AachenFrankenburg-1_214320_T-4339.xml
+in4 DEU_AachenFrankenburg-1_206020_T-6039 10462 R_IN4 /data_linux/Lab/commonroad-repairer-vp-demo-connectback/scenarios/experiment_scenarios/ind_2024/DEU_AachenFrankenburg-1_206020_T-6039.xml
+in4 DEU_AachenBendplatz-1_83000_T-3019 10226 R_IN4 /data_linux/Lab/commonroad-repairer-vp-demo-connectback/scenarios/experiment_scenarios/ind_2024/DEU_AachenBendplatz-1_83000_T-3019.xml
+in5 DEU_AachenFrankenburg-1_252340_T-2359 10218 R_IN5 /data_linux/Lab/commonroad-repairer-vp-demo-connectback/scenarios/experiment_scenarios/ind_13/DEU_AachenFrankenburg-1_252340_T-2359.xml
+in5 DEU_AachenFrankenburg-1_263760_T-3779 10333 R_IN5 /data_linux/Lab/commonroad-repairer-vp-demo-connectback/scenarios/experiment_scenarios/ind_13/DEU_AachenFrankenburg-1_263760_T-3779.xml

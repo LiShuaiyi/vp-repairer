@@ -1,0 +1,35 @@
+diff --git a/crrepairer/repairer/vp/utils.py b/crrepairer/repairer/vp/utils.py
+--- a/crrepairer/repairer/vp/utils.py
++++ b/crrepairer/repairer/vp/utils.py
+@@ -146,4 +146,29 @@ class VPUtils:
+             diagnostic["tv_step"] = center
+             diagnostic["future_time_step"] = future_step
+ 
++            rg1_geometry = {}
++            if "R_G1" in getattr(self.rule_monitor, "_rules", ()):
++                ego = world.vehicle_by_id(self.ego_vehicle.obstacle_id)
++                lead = world.vehicle_by_id(self.rule_monitor.other_id)
++                for step in sorted(wanted):
++                    if step not in ego.states_cr or step not in lead.states_cr:
++                        continue
++                    v_follow = float(ego.states_cr[step].velocity)
++                    v_lead = float(lead.states_cr[step].velocity)
++                    a_follow = abs(float(ego.vehicle_param.get("a_min")))
++                    a_lead = abs(float(lead.vehicle_param.get("a_min")))
++                    reaction = float(ego.vehicle_param.get("t_react"))
++                    safe = (
++                        -(v_lead * v_lead) / (2.0 * a_lead)
++                        + (v_follow * v_follow) / (2.0 * a_follow)
++                        + reaction * v_follow
++                    )
++                    rear = lead.rear_s(step)
++                    front = ego.front_s(step)
++                    rg1_geometry[str(step)] = {
++                        "rear": self._debug_scalar(rear),
++                        "front": self._debug_scalar(front),
++                        "safe": self._debug_scalar(safe),
++                        "raw_margin": self._debug_scalar(rear - front - safe),
++                    }
++            diagnostic["rg1_geometry"] = rg1_geometry
++
+             for rule_idx, evaluator in enumerate(self.rule_monitor._rule_eval):

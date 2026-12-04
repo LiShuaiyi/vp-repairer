@@ -1,0 +1,14 @@
+set,group,scenario_id,ego_id,monitor_tv,check_step
+in3_hand_draft,in3,DEU_AachenFrankenburg-1_211520_T-1539,10159,8.0,inf
+in3_hand_draft,in3,DEU_AachenFrankenburg-1_215560_T-5579,10491,10.0,inf
+in3_hand_draft,in3,DEU_AachenFrankenburg-1_233380_T-3399,10319,12.0,inf
+in3_hand_draft,in3,DEU_AachenFrankenburg-1_243980_T-3999,10377,10.0,inf
+in3_hand_draft,in3,DEU_AachenFrankenburg-1_25120_T-139,10031,13.0,inf
+in3_hand_draft,in3,DEU_AachenFrankenburg-1_281720_T-1739,10161,13.0,inf
+in3_hand_draft,in3,DEU_AachenFrankenburg-1_281717_T-1736,10161,inf,inf
+in3_hand_draft,in3,DEU_AachenFrankenburg-1_281718_T-1737,10161,inf,inf
+in3_hand_draft,in3,DEU_AachenFrankenburg-1_281719_T-1738,10161,14.0,inf
+in3_hand_draft,in3,DEU_AachenFrankenburg-1_281721_T-1740,10161,12.0,inf
+in3_hand_draft,in3,DEU_AachenFrankenburg-1_281722_T-1741,10161,11.0,inf
+in3_hand_draft,in3,DEU_AachenFrankenburg-1_281723_T-1742,10161,10.0,inf
+in3_hand_draft,in3,DEU_AachenFrankenburg-1_281724_T-1743,10161,9.0,inf

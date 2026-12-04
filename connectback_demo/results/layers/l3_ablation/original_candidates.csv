@@ -1,0 +1,10 @@
+group,scenario_id,scenario_path,ego_id,rule,dt,trace_length,trace_start_time_step,first_violation_index,last_violation_index,recovery_index,compliant_suffix_steps,compliant_suffix_seconds,violation_intervals,minimum_robustness,terminal_robustness,monitor_tv,monitor_future_steps,k_L,k_R,highd_append_steps,highd_backfill_prefix,highd_target_final_step,full_target_horizon,candidate,rejection_reason,error
+rg1,DEU_LocationALower-29_70_T-1,,11,R_G1,0.2,60,0,41.0,56.0,57.0,3,0.6000000000000001,41:56,-0.0136364939199513,0.2648946462293725,41.0,0,0,59,40,True,59,True,True,,
+rg1,DEU_LocationALower-34_147_T-1,,16,R_G1,0.2,60,0,19.0,55.0,56.0,4,0.8,19:26;49:55,-0.0157638458955754,0.2263194957606051,19.0,0,0,59,40,True,59,True,True,,
+rg1,DEU_LocationALower-37_240_T-1,,8,R_G1,0.2,60,0,41.0,51.0,52.0,8,1.6,41:51,-0.0301364771791469,0.4611953736682488,41.0,0,0,59,40,True,59,True,True,,
+rg1,DEU_LocationALower-33_183_T-1,,25,R_G1,0.2,60,0,6.0,27.0,28.0,32,6.4,6:27,-0.0416760823694617,0.0647923052353536,6.0,0,0,59,40,True,59,True,True,,
+rg1_rg3,DEU_LocationALower-11_43_T-1,,17,R_G1_R_G3,0.2,60,0,16.0,42.0,43.0,17,3.4000000000000004,16:42,-0.0069135809303959,0.0155494426125081,16.0,0,0,59,40,True,59,True,True,,
+rg1_rg3,DEU_LocationALower-11_64_T-1,,18,R_G1_R_G3,0.2,60,0,22.0,48.0,49.0,11,2.2,22:48,-0.014632839993391,0.0021552615656333,22.0,0,0,59,40,True,59,True,True,,
+rg1,DEU_LocationALower-13_162_T-1,,21,R_G1,0.2,60,0,17.0,30.0,31.0,29,5.800000000000001,17:30,-0.0096625065771828,0.2028612276382151,17.0,0,0,59,40,True,59,True,True,,
+rg1,DEU_LocationALower-35_34_T-1,,19,R_G1,0.2,60,0,7.0,16.0,17.0,43,8.6,7:16,-0.0056797844691125,0.1563097779082153,7.0,0,0,59,40,True,59,True,True,,
+rg2,DEU_LocationALower-27_294_T-1,,29,R_G2,0.2,60,0,2.0,4.0,5.0,55,11.0,2:4,-0.0142845728896232,0.2428697256422421,2.0,0,0,59,40,True,59,True,True,,

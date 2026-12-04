@@ -1,0 +1,67 @@
+diff --git a/crrepairer/repairer/vp/constraints.py b/crrepairer/repairer/vp/constraints.py
+--- a/crrepairer/repairer/vp/constraints.py
++++ b/crrepairer/repairer/vp/constraints.py
+@@ -2805,4 +2805,17 @@ class VPConstraintExtraction:
+         if apply_curvature_limits:
++            source_points = np.asarray(
++                [state.position for state in all_states], dtype=float
++            )[:, :2]
++            source_steps = np.linalg.norm(np.diff(source_points, axis=0), axis=1)
++            source_steps = source_steps[
++                np.isfinite(source_steps) & (source_steps > 1.0e-6)
++            ]
++            source_step = (
++                float(np.median(source_steps)) if len(source_steps) else 0.0
++            )
++            self._curvature_smoothing_distance = max(
++                2.0, min(10.0, 1.5 * source_step)
++            )
+             curvature_s_min = estimated_s_min
+             curvature_s_max = estimated_s_max
+             repair_mode = getattr(self, "_vp_repair_mode", "deceleration")
+@@ -3012,11 +3025,14 @@ class VPConstraintExtraction:
+         cache = getattr(self, "_acceleration_curvature_cache", None)
+         if cache is None:
+             cache = {}
+             self._acceleration_curvature_cache = cache
+-        key = id(trajectory_clcs)
++        smoothing_distance = float(
++            getattr(self, "_curvature_smoothing_distance", 2.0)
++        )
++        key = (id(trajectory_clcs), smoothing_distance)
+         profile_data = cache.get(key)
+         if profile_data is None:
+             try:
+                 positions, profile = self._smoothed_curvature_profile(
+-                    trajectory_clcs
++                    trajectory_clcs, smoothing_distance=smoothing_distance
+                 )
+             except (AttributeError, TypeError, ValueError):
+                 # Preserve the CLCS-native fallback used by the original
+@@ -3081,9 +3097,9 @@ class VPConstraintExtraction:
+-    @staticmethod
+     def _curvature_velocity_limits(
++        self,
+         trajectory_clcs,
+         s_min,
+         s_max,
+         a_lat_max,
+         curvature_epsilon=1e-9,
+     ):
+         """Compute the conservative curvature speed limit for each time step.
+@@ -3103,8 +3119,11 @@ class VPConstraintExtraction:
+             raise ValueError(f"Invalid trajectory CLCS length: {path_length!r}")
+         try:
+-            curvature_positions, curvature_profile = (
+-                VPConstraintExtraction._smoothed_curvature_profile(
+-                    trajectory_clcs
+-                )
++            smoothing_distance = float(
++                getattr(self, "_curvature_smoothing_distance", 2.0)
++            )
++            curvature_positions, curvature_profile = self._smoothed_curvature_profile(
++                trajectory_clcs,
++                smoothing_distance=smoothing_distance,
+             )
+         except (AttributeError, TypeError, ValueError):
+             curvature_positions = curvature_profile = None

@@ -7,6 +7,10 @@ import time
 import numpy as np
 from shapely import affinity
 
+from crrepairer.repairer.vp.bridge_reachability import (
+    compute_bridge_reachability_boxes,
+    refine_bridge_reachability_boxes_with_lp,
+)
 from crrepairer.repairer.vp.semantic_predicate_regions import (
     FALSE_DOMAIN,
     SemanticINPredicateRegionBuilder,
@@ -73,6 +77,176 @@ class VPPredicateEstimation:
             print(f"* \t<VPRepairer>: domain_dict breakdown = {self.domain_dict_breakdown}")
         print(f"* \t<VPRepairer>: domain_dict for DomainDPLL = {domain_dict}")
         return self.domain_dict
+
+    def _get_bridge_reachability_boxes(self, all_states, trajectory_clcs, dt):
+        """Return cached full-horizon (s, v, a) forward/backward boxes."""
+        exact_projection = os.environ.get(
+            "CRREPAIR_VP_BRIDGE_EXACT_PROJECTION", "0"
+        ).strip().lower() in {"1", "true", "yes", "on"}
+        cache = getattr(self, "_bridge_reachability_cache", None)
+        cache_key = (
+            id(trajectory_clcs),
+            int(all_states[0].time_step),
+            int(all_states[-1].time_step),
+            len(all_states),
+            float(dt),
+            bool(
+                getattr(
+                    self.config.repair,
+                    "bridge_fix_terminal_acceleration",
+                    True,
+                )
+            ),
+            exact_projection,
+            float(
+                max(
+                    0.0,
+                    getattr(
+                        self.config.repair,
+                        "bridge_terminal_position_tolerance",
+                        0.0,
+                    ),
+                )
+            ),
+            float(
+                max(
+                    0.0,
+                    getattr(
+                        self.config.repair,
+                        "bridge_terminal_velocity_tolerance",
+                        0.0,
+                    ),
+                )
+            ),
+        )
+        if cache is not None and cache[0] == cache_key:
+            return cache[1]
+
+        projected_s = np.asarray(
+            [
+                trajectory_clcs.convert_to_curvilinear_coords(
+                    float(state.position[0]), float(state.position[1])
+                )[0]
+                for state in all_states
+            ],
+            dtype=float,
+        )
+        velocities = np.asarray(
+            [max(0.0, float(getattr(state, "velocity", 0.0))) for state in all_states],
+            dtype=float,
+        )
+        amin, amax, jmin, jmax = self._get_longitudinal_planning_limits()
+        initial_acceleration = float(
+            getattr(all_states[0], "acceleration", 0.0) or 0.0
+        )
+        if not np.isfinite(initial_acceleration):
+            initial_acceleration = 0.0
+        terminal_acceleration = float(
+            (velocities[-1] - velocities[-2]) / float(dt)
+        )
+        fix_terminal_acceleration = bool(
+            getattr(
+                self.config.repair,
+                "bridge_fix_terminal_acceleration",
+                True,
+            )
+        )
+        terminal_position_tolerance = max(
+            0.0,
+            float(
+                getattr(
+                    self.config.repair,
+                    "bridge_terminal_position_tolerance",
+                    0.0,
+                )
+            ),
+        )
+        terminal_position_bounds = (
+            projected_s[-1] - terminal_position_tolerance,
+            projected_s[-1] + terminal_position_tolerance,
+        )
+        terminal_velocity_tolerance = max(
+            0.0,
+            float(
+                getattr(
+                    self.config.repair,
+                    "bridge_terminal_velocity_tolerance",
+                    0.0,
+                )
+            ),
+        )
+        terminal_velocity_bounds = (
+            max(0.0, velocities[-1] - terminal_velocity_tolerance),
+            min(
+                float(self.config.vehicle.qp_veh_config.v_lon_max),
+                velocities[-1] + terminal_velocity_tolerance,
+            ),
+        )
+        if not amin <= initial_acceleration <= amax:
+            raise RuntimeError(
+                "Fixed bridge initial acceleration is outside the planning "
+                f"limits: {initial_acceleration} not in [{amin}, {amax}]."
+            )
+        if fix_terminal_acceleration and not amin <= terminal_acceleration <= amax:
+            raise RuntimeError(
+                "Fixed bridge terminal incoming acceleration is outside the "
+                f"planning limits: {terminal_acceleration} not in [{amin}, {amax}]."
+            )
+        boxes = compute_bridge_reachability_boxes(
+            initial_state=(projected_s[0], velocities[0], initial_acceleration),
+            terminal_state=(projected_s[-1], velocities[-1], terminal_acceleration),
+            horizon_steps=len(all_states) - 1,
+            dt=dt,
+            acceleration_min=amin,
+            acceleration_max=amax,
+            jerk_min=jmin,
+            jerk_max=jmax,
+            velocity_min=0.0,
+            velocity_max=float(self.config.vehicle.qp_veh_config.v_lon_max),
+            position_min=float(min(projected_s[0], projected_s[-1])),
+            position_max=float(max(projected_s[0], projected_s[-1])),
+            terminal_acceleration_bounds=(
+                None
+                if fix_terminal_acceleration
+                else (float(amin), float(amax))
+            ),
+            terminal_position_bounds=terminal_position_bounds,
+            terminal_velocity_bounds=terminal_velocity_bounds,
+        )
+        if exact_projection:
+            boxes = refine_bridge_reachability_boxes_with_lp(
+                boxes,
+                initial_state=(
+                    projected_s[0],
+                    velocities[0],
+                    initial_acceleration,
+                ),
+                terminal_state=(
+                    projected_s[-1],
+                    velocities[-1],
+                    terminal_acceleration,
+                ),
+                horizon_steps=len(all_states) - 1,
+                dt=dt,
+                acceleration_min=amin,
+                acceleration_max=amax,
+                jerk_min=jmin,
+                jerk_max=jmax,
+                velocity_min=0.0,
+                velocity_max=float(
+                    self.config.vehicle.qp_veh_config.v_lon_max
+                ),
+                position_min=float(min(projected_s[0], projected_s[-1])),
+                position_max=float(max(projected_s[0], projected_s[-1])),
+                fix_terminal_acceleration=fix_terminal_acceleration,
+                terminal_position_bounds=terminal_position_bounds,
+                terminal_velocity_bounds=terminal_velocity_bounds,
+            )
+        self._bridge_reachability_cache = (cache_key, boxes)
+        self._bridge_terminal_acceleration = (
+            terminal_acceleration if fix_terminal_acceleration else None
+        )
+        return boxes
 
     def _build_domain_dict_for_sat(self):
         """Estimate possible truth values for SAT proposition nodes from VP reachability."""
@@ -191,11 +365,13 @@ class VPPredicateEstimation:
                     ).domain
                     frame_domains[int(time_step)] = set(domain)
                     possible_values.update(int(value) for value in domain)
-                    if (
-                        not needs_temporal_sequence
-                        and possible_values == {0, 1}
-                    ):
-                        break
+                    # Keep the complete per-frame estimate even after the
+                    # proposition-wide union has become unknown.  SAT only
+                    # needs that union, but constraint extraction needs the
+                    # individual frames to prove that another disjunct already
+                    # satisfies a specific temporal anchor.  Early exit here
+                    # forced constraint extraction to recompute predicates
+                    # and discarded exactly the reusable PVE result.
                 if len(frame_domains) == len(time_steps):
                     semantic_frame_domains[variable] = frame_domains
                 if needs_temporal_sequence:
@@ -944,6 +1120,27 @@ class VPPredicateEstimation:
         result = {}
         tc = int(self._tc)
         repair_mode = getattr(self, "_vp_repair_mode", "deceleration")
+        if repair_mode == "bridge":
+            _, dt = self._get_lanelet_clcs_and_dt()
+            boxes = self._get_bridge_reachability_boxes(
+                all_states, trajectory_clcs, dt
+            )
+            first_step = int(all_states[0].time_step)
+            for state in all_states:
+                step = int(state.time_step)
+                index = step - first_step
+                if step <= tc:
+                    velocity = max(
+                        0.0, float(getattr(state, "velocity", 0.0))
+                    )
+                    result[step] = (velocity, velocity)
+                else:
+                    result[step] = (
+                        float(boxes.intersection_lower[index, 1]),
+                        float(boxes.intersection_upper[index, 1]),
+                    )
+            return result
+
         future_states = [state for state in all_states if int(state.time_step) > tc]
         _, _, reachable_lower_v, reachable_upper_v = (
             self._longitudinal_reachable_state_intervals(
@@ -1017,9 +1214,36 @@ class VPPredicateEstimation:
             reachable_by_time[tc] = (s_by_time[tc], s_by_time[tc])
 
         future_times = sorted(time_step for time_step in s_by_time if time_step > tc)
-        reachable_lower, reachable_upper = self._longitudinal_reachable_s_intervals(
-            all_states, trajectory_clcs, len(future_times)
-        )
+        if repair_mode == "bridge":
+            _, dt = self._get_lanelet_clcs_and_dt()
+            bridge_boxes = self._get_bridge_reachability_boxes(
+                all_states, trajectory_clcs, dt
+            )
+            first_step = int(all_states[0].time_step)
+            reachable_lower = np.asarray(
+                [
+                    bridge_boxes.intersection_lower[
+                        time_step - first_step, 0
+                    ]
+                    for time_step in future_times
+                ],
+                dtype=float,
+            )
+            reachable_upper = np.asarray(
+                [
+                    bridge_boxes.intersection_upper[
+                        time_step - first_step, 0
+                    ]
+                    for time_step in future_times
+                ],
+                dtype=float,
+            )
+        else:
+            reachable_lower, reachable_upper = (
+                self._longitudinal_reachable_s_intervals(
+                    all_states, trajectory_clcs, len(future_times)
+                )
+            )
         for index, time_step in enumerate(future_times):
             original_s = float(s_by_time[time_step])
             if repair_mode == "deceleration":
@@ -1030,6 +1254,9 @@ class VPPredicateEstimation:
                 # Recorded trajectory versus maximum-acceleration rollout.
                 lower = original_s
                 upper = max(original_s, float(reachable_upper[index]))
+            elif repair_mode == "bridge":
+                lower = float(reachable_lower[index])
+                upper = float(reachable_upper[index])
             else:
                 raise ValueError(f"Unsupported VP repair mode: {repair_mode!r}")
             reachable_by_time[time_step] = (lower, upper)
@@ -1703,6 +1930,28 @@ class VPPredicateEstimation:
         return min_theta, max_theta
 
     def _estimate_trajectory_reachable_set(self, all_states, trajectory_clcs, dt, ref_path):
+        if getattr(self, "_vp_repair_mode", "deceleration") == "bridge":
+            boxes = self._get_bridge_reachability_boxes(
+                all_states, trajectory_clcs, dt
+            )
+            if boxes.empty_steps:
+                print(
+                    "* \t<VPRepairer>: bridge forward/backward box "
+                    "intersection is empty at state indices "
+                    f"{list(boxes.empty_steps)}"
+                )
+            first_step = int(all_states[0].time_step)
+            return [
+                (
+                    first_step + index,
+                    float(boxes.intersection_lower[index, 0]),
+                    float(boxes.intersection_upper[index, 0]),
+                    float(boxes.intersection_lower[index, 1]),
+                    float(boxes.intersection_upper[index, 1]),
+                )
+                for index in range(1, len(all_states))
+            ]
+
         ct_initial_pos = trajectory_clcs.convert_to_curvilinear_coords(
             float(self.ego_vehicle.initial_state.position[0]),
             float(self.ego_vehicle.initial_state.position[1]),

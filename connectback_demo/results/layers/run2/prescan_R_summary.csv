@@ -1,0 +1,10 @@
+group,scenario_id,scenario_path,ego_id,rule,error,horizon,dt,tv,limits,guided_success,rejoin_at_end_success,attempt_count,case_wall_time
+rg1_rg3,DEU_LocationALower-13_131_T-1,,17,R_G1_R_G3,,59,0.2,6,"[-8.0, 3.0, -10.0, 10.0, 50.8]",,True,1,5.585538387298584
+rg1_rg3,DEU_LocationALower-27_149_T-1,,19,R_G1_R_G3,,59,0.2,20,"[-8.0, 3.0, -10.0, 10.0, 50.8]",,False,1,5.5262556076049805
+rg3,DEU_LocationALower-32_118_T-1,,13,R_G3,,59,0.2,10,"[-8.0, 3.0, -10.0, 10.0, 50.8]",,True,1,2.210376024246216
+rg3,DEU_LocationALower-34_118_T-1,,15,R_G3,,59,0.2,10,"[-8.0, 3.0, -10.0, 10.0, 50.8]",,True,1,2.748361587524414
+rg1_rg3,DEU_LocationALower-38_120_T-1,,16,R_G1_R_G3,,59,0.2,11,"[-8.0, 3.0, -10.0, 10.0, 50.8]",,False,1,5.279566764831543
+rg3,DEU_LocationALower-44_245_T-1,,21,R_G3,,59,0.2,11,"[-8.0, 3.0, -10.0, 10.0, 50.8]",,True,1,3.127596139907837
+rg3,DEU_LocationALower-47_145_T-1,,9,R_G3,,59,0.2,25,"[-8.0, 3.0, -10.0, 10.0, 50.8]",,True,1,3.1723978519439697
+rg1_rg3,DEU_LocationALower-48_118_T-1,,26,R_G1_R_G3,,59,0.2,14,"[-8.0, 3.0, -10.0, 10.0, 50.8]",,True,1,6.585554361343384
+rg1_rg3,DEU_LocationALower-53_167_T-1,,15,R_G1_R_G3,,59,0.2,33,"[-8.0, 3.0, -10.0, 10.0, 50.8]",,False,1,5.818685054779053

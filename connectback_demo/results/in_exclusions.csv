@@ -1,0 +1,5 @@
+cohort,group,scenario_id,ego_id,monitor_tv,check_step,no_shift_step,reason
+screened,in5,DEU_AachenBendplatz-1_131400_T-1419,10108,13.0,15,,CNF never false with all propositions at the same output index
+screened,in5,DEU_AAH1-2_7900_T-1049_in5_variant_07,10020,66.0,inf,,CNF never false with all propositions at the same output index
+tail_violation,in3,DEU_AachenFrankenburg-1_216200_T-6219,10547,inf,16,,CNF never false with all propositions at the same output index
+tail_violation,in3,DEU_AachenFrankenburg-1_22140_T-159,10039,inf,16,,CNF never false with all propositions at the same output index

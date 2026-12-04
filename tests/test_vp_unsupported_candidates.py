@@ -124,3 +124,100 @@ def test_unsupported_rg_predicate_uses_candidate_rejection_error():
 
     with pytest.raises(UnsupportedVPCandidateError, match="RG predicate"):
         extractor._extract_interstate_constraints_manually(states, clcs)
+
+
+def test_rg1_constraint_rows_only_target_selected_other_vehicle():
+    front_evaluator = object()
+    same_evaluator = object()
+    propositions = [
+        SimpleNamespace(
+            source_rule="R_G1",
+            children=[
+                SimpleNamespace(
+                    base_name="in_front_of__0_1",
+                    evaluator=front_evaluator,
+                )
+            ],
+        ),
+        SimpleNamespace(
+            source_rule="R_G1",
+            children=[
+                SimpleNamespace(
+                    base_name="in_same_lane__0_1",
+                    evaluator=same_evaluator,
+                )
+            ],
+        ),
+    ]
+
+    class Builder:
+        @staticmethod
+        def estimate_frame(evaluator, _name, _step, vehicle_ids):
+            lead_id = vehicle_ids[1]
+            if evaluator is front_evaluator:
+                domains = {7: {1}, 8: {0}, 9: {0, 1}}
+            else:
+                domains = {7: {1}, 8: {1}, 9: {0, 1}}
+            return SimpleNamespace(domain=frozenset(domains[lead_id]))
+
+    vehicles = [
+        SimpleNamespace(
+            id=vehicle_id,
+            start_time=0,
+            end_time=2,
+            lanelet_assignment=None,
+        )
+        for vehicle_id in (1, 7, 8, 9)
+    ]
+    extractor = object.__new__(VPConstraintExtraction)
+    extractor.config = SimpleNamespace(
+        repair=SimpleNamespace(rules=["R_G1"], ego_id=1)
+    )
+    extractor.ego_vehicle = SimpleNamespace(obstacle_id=1)
+    world = SimpleNamespace(
+        vehicles=vehicles,
+        vehicle_by_id=lambda vehicle_id: next(
+            vehicle for vehicle in vehicles if vehicle.id == vehicle_id
+        ),
+    )
+    extractor.rule_monitor = SimpleNamespace(
+        proposition_nodes=propositions,
+        world=world,
+        other_id=9,
+    )
+    extractor._vp_repair_mode = "bridge"
+    extractor._ensure_semantic_in_region_builder = lambda: (Builder(), {})
+
+    # The formula-aware temporal mask owns predicate-value pruning.  Once a
+    # frame remains active, its RG1 row addresses only the selected
+    # counterexample vehicle and never enumerates other scene vehicles.
+    assert extractor._rg1_safe_distance_lead_ids(1) == (9,)
+
+
+def test_rg1_deceleration_uses_same_selected_target_as_bridge():
+    proposition_maps = {
+        "in_front_of__0_1": {7: [1.0, -1.0, -1.0]},
+        "in_same_lane__0_1": {7: [1.0, 1.0, 1.0]},
+        "cut_in__1_0": {7: [-1.0, -1.0, -1.0]},
+    }
+    target = SimpleNamespace(
+        id=7,
+        start_time=0,
+        end_time=2,
+        lanelet_assignment=None,
+    )
+    monitor = SimpleNamespace(
+        _rules=["R_G1"],
+        all_props_all_ids_all=[proposition_maps],
+        other_id=7,
+        start_time_step=0,
+        world=SimpleNamespace(vehicle_by_id=lambda _vehicle_id: target),
+    )
+    extractor = object.__new__(VPConstraintExtraction)
+    extractor.config = SimpleNamespace(repair=SimpleNamespace(rules=["R_G1"]))
+    extractor.rule_monitor = monitor
+    extractor._vp_repair_mode = "deceleration"
+    assert extractor._rg1_safe_distance_lead_ids(1) == (7,)
+    # Temporal/PVE filtering is shared across repair modes; target selection
+    # is intentionally independent of the nominal antecedent trace.
+    assert extractor._rg1_safe_distance_lead_ids(2) == (7,)

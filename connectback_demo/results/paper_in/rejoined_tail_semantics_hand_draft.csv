@@ -1,0 +1,2 @@
+group,scenario_id,ego_id,error,horizon,future_steps,recording,frame0,extended_obstacles,added_obstacles,extension_steps,prefix_consistent,nominal_last_output_ok,nominal_tail_ok,nominal_tail_first_violation,at_t_ok,repaired_tail_ok,repaired_full_ok
+in3,DEU_AachenFrankenburg-1_183920_T-3939,10289,,19,5,18,19600,20,2,5,True,True,True,,True,True,True

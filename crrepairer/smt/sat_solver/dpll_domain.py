@@ -185,14 +185,25 @@ class DomainDPLL:
             self._active_cnf_states.remove(state)
 
     def _solve_active(self, cnf):
+        # On failure, restore the assignment this level was entered with.
+        # Clearing all assignments (as before) also dropped the literals that
+        # enclosing levels had derived by unit propagation, so an enclosing
+        # level that then succeeded on its other branch returned a "model"
+        # without them, e.g. ['~g'] instead of ['a', '~g'] for
+        # a & (~g | e) & (~g | ~e) with repair_literals=['g'].
+        saved = (set(self._assign_true), set(self._assign_false))
+
+        def fail():
+            self._assign_true, self._assign_false = set(saved[0]), set(saved[1])
+            return unsat
+
         cnf = [clause.replace("~~", "") for clause in cnf]
 
         # An empty clause is a contradiction and must be handled before unit
         # propagation (the empty string otherwise behaves like a substring of
         # every clause in the string-based representation).
         if any(len(clause) == 0 for clause in cnf):
-            self.back_tracking()
-            return unsat
+            return fail()
 
         units = [i for i in cnf if len(i) < 3]
         units = list(set(units))
@@ -202,8 +213,7 @@ class DomainDPLL:
         self._assign_false = set(self._assign_false)
 
         if any(not self._literal_allowed_by_domain(unit) for unit in units):
-            self.back_tracking()
-            return unsat
+            return fail()
 
         if len(units):
             cnf = self.unit_propagation(cnf, units)
@@ -212,33 +222,26 @@ class DomainDPLL:
             return sat
 
         if any(len(clause) == 0 for clause in cnf):
-            self.back_tracking()
-            return unsat
+            return fail()
 
         literals = self.get_literal(cnf, self._prop_nodes, self._tv_time_step)
         lit = self.choose_literal(literals)
 
         allowed_values = self._allowed_values(lit[-1])
         if not allowed_values:
-            self.back_tracking()
-            return unsat
+            return fail()
         required_lit = self._required_literal(lit[-1])
         if required_lit is not None:
             if self._solve(deepcopy(cnf) + [required_lit]) == sat:
                 return sat
-            self._assign_true = set()
-            self._assign_false = set()
-            return unsat
+            return fail()
 
         if self._solve(deepcopy(cnf) + [lit]) == sat:
             return sat
         opposite_lit = lit[1:] if lit.startswith("~") else "~" + lit
         if self._solve(deepcopy(cnf) + [opposite_lit]) == sat:
             return sat
-        else:
-            self._assign_true = set()
-            self._assign_false = set()
-            return unsat
+        return fail()
 
     def choose_literal(self, literals):
         literal_vars = {literal[-1] for literal in literals}

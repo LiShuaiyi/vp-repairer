@@ -1,0 +1,16 @@
+group,scenario_id,scenario_path,ego_id,rule,candidate,paper_tv,paper_vp_success,paper_successful_repair_mode
+in1,DEU_AachenBendplatz-1_141540_T-1559,/data_linux/Lab/commonroad-repairer-vp-demo-connectback/scenarios/experiment_scenarios/ind_2024/DEU_AachenBendplatz-1_141540_T-1559.xml,10095,R_IN1,True,5.0,True,deceleration
+in1,DEU_AachenBendplatz-1_91260_T-1279,/data_linux/Lab/commonroad-repairer-vp-demo-connectback/scenarios/experiment_scenarios/ind_2024/DEU_AachenBendplatz-1_91260_T-1279.xml,10075,R_IN1,True,5.0,True,deceleration
+in1,DEU_AachenBendplatz-1_85140_T-5159,/data_linux/Lab/commonroad-repairer-vp-demo-connectback/scenarios/experiment_scenarios/ind_2024/DEU_AachenBendplatz-1_85140_T-5159.xml,10407,R_IN1,True,5.0,True,deceleration
+in1,DEU_AachenBendplatz-1_132600_T-2619,/data_linux/Lab/commonroad-repairer-vp-demo-connectback/scenarios/experiment_scenarios/ind_2024/DEU_AachenBendplatz-1_132600_T-2619.xml,10185,R_IN1,True,7.0,True,deceleration
+in1,DEU_AachenBendplatz-1_10700_T-719,/data_linux/Lab/commonroad-repairer-vp-demo-connectback/scenarios/experiment_scenarios/ind_2024/DEU_AachenBendplatz-1_10700_T-719.xml,10051,R_IN1,True,7.0,True,deceleration
+in1,DEU_AachenBendplatz-1_141960_T-1979,/data_linux/Lab/commonroad-repairer-vp-demo-connectback/scenarios/experiment_scenarios/ind_2024/DEU_AachenBendplatz-1_141960_T-1979.xml,10140,R_IN1,True,8.0,True,deceleration
+in1,DEU_AachenBendplatz-1_122260_T-2279,/data_linux/Lab/commonroad-repairer-vp-demo-connectback/scenarios/experiment_scenarios/ind_2024/DEU_AachenBendplatz-1_122260_T-2279.xml,10128,R_IN1,True,11.0,True,deceleration
+in1,DEU_AachenBendplatz-1_81940_T-1959,/data_linux/Lab/commonroad-repairer-vp-demo-connectback/scenarios/experiment_scenarios/ind_2024/DEU_AachenBendplatz-1_81940_T-1959.xml,10157,R_IN1,True,8.0,True,deceleration
+in1,DEU_AachenBendplatz-1_14360_T-379,/data_linux/Lab/commonroad-repairer-vp-demo-connectback/scenarios/experiment_scenarios/ind_2024/DEU_AachenBendplatz-1_14360_T-379.xml,10028,R_IN1,True,9.0,True,deceleration
+in1,DEU_AachenBendplatz-1_124320_T-4339,/data_linux/Lab/commonroad-repairer-vp-demo-connectback/scenarios/experiment_scenarios/ind_2024/DEU_AachenBendplatz-1_124320_T-4339.xml,10290,R_IN1,True,11.0,True,deceleration
+in1,DEU_AachenBendplatz-1_134560_T-4579,/data_linux/Lab/commonroad-repairer-vp-demo-connectback/scenarios/experiment_scenarios/ind_converter_2026/DEU_AachenBendplatz-1_134560_T-4579.xml,10319,R_IN1,True,11.0,True,deceleration
+in1,DEU_AachenBendplatz-1_1760_T-79,/data_linux/Lab/commonroad-repairer-vp-demo-connectback/scenarios/experiment_scenarios/ind_converter_2026/DEU_AachenBendplatz-1_1760_T-79.xml,10004,R_IN1,True,8.0,True,deceleration
+in1,DEU_AachenBendplatz-1_7180_T-199,/data_linux/Lab/commonroad-repairer-vp-demo-connectback/scenarios/experiment_scenarios/ind_converter_2026/DEU_AachenBendplatz-1_7180_T-199.xml,10023,R_IN1,True,9.0,True,deceleration
+in1,DEU_AachenBendplatz-1_8620_T-639,/data_linux/Lab/commonroad-repairer-vp-demo-connectback/scenarios/experiment_scenarios/ind_converter_2026/DEU_AachenBendplatz-1_8620_T-639.xml,10044,R_IN1,True,8.0,True,deceleration
+in1,DEU_AachenBendplatz-1_124695_T-4714,/data_linux/Lab/commonroad-repairer-vp-demo-connectback/scenarios/experiment_scenarios/generated_sampling/in1/DEU_AachenBendplatz-1_124695_T-4714.xml,10320,R_IN1,True,7.0,True,deceleration

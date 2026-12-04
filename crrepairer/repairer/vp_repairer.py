@@ -90,6 +90,7 @@ class VPTrajectoryRepairer(
         self._reference_longitudinal_positions_cache = {}
         self._rg1_safe_distance_geometry_cache = {}
         self._in_reachability_context_cache = None
+        self._bridge_reachability_cache = None
         self._acceleration_lp_template_cache = {}
         self._acceleration_curvature_cache = {}
         self._once_time_plans = {}
@@ -98,6 +99,7 @@ class VPTrajectoryRepairer(
         self.once_group_ever_activated = False
         self.once_time_candidate_counts = []
         self._active_sat_once_intervals = {}
+        self._vp_step_acceleration_lower_constraints = {}
         self._sat_once_time_plans = {}
         self.sat_once_intervals_tried = []
 
@@ -130,11 +132,18 @@ class VPTrajectoryRepairer(
         return self._model
 
     def _supports_acceleration_fallback(self):
+        repair_config = getattr(
+            getattr(self, "config", None), "repair", None
+        )
+        if repair_config is None:
+            return False
+        if bool(getattr(repair_config, "bridge_mode", False)):
+            return False
         # Both SAT backends use the same deceleration-then-acceleration VP
         # phases.  Plain DPLL still remains the unguided baseline: it does not
         # receive predicate domains or unsupported-candidate pre-rejection.
         return any(
-            rule in self.config.repair.rules
+            rule in repair_config.rules
             for rule in (
                 "R_G2",
                 "R_IN3",
@@ -167,6 +176,7 @@ class VPTrajectoryRepairer(
         self._vp_admissible_polarities = {}
         self._constraint_repair_analysis_complete = False
         self._in_reachability_context_cache = None
+        self._bridge_reachability_cache = None
         self._semantic_in_region_builder = None
         self._semantic_certified_domains = {}
         self._complete_formula_active_anchor_cache = {}
@@ -179,6 +189,7 @@ class VPTrajectoryRepairer(
         self._once_time_plans = {}
         self._once_time_choice = {}
         self._active_sat_once_intervals = {}
+        self._vp_step_acceleration_lower_constraints = {}
         self._sat_once_time_plans = {}
         self.sat_once_intervals_tried = []
         # Failed deceleration models are valid candidates for the alternative
@@ -234,6 +245,7 @@ class VPTrajectoryRepairer(
         self._nominal_proposition_bitmask_cache = {}
         self._reference_longitudinal_positions_cache = {}
         self._in_reachability_context_cache = None
+        self._bridge_reachability_cache = None
         self._acceleration_lp_template_cache = {}
         self._acceleration_curvature_cache = {}
         self._once_time_plans = {}
@@ -254,7 +266,19 @@ class VPTrajectoryRepairer(
         self.sat_reasoning_time = 0.0
         self.domain_dict_time = 0.0
         self.domain_dict_breakdown_by_mode = {}
-        self.phase_iterations = {"deceleration": 0, "acceleration": 0}
+        bridge_mode = bool(
+            getattr(
+                getattr(getattr(self, "config", None), "repair", None),
+                "bridge_mode",
+                False,
+            )
+        )
+        initial_repair_mode = "bridge" if bridge_mode else "deceleration"
+        self.phase_iterations = (
+            {"bridge": 0}
+            if bridge_mode
+            else {"deceleration": 0, "acceleration": 0}
+        )
         self.successful_repair_mode = None
         self.runtime_breakdown = {
             "domain_dict": 0.0,
@@ -268,7 +292,26 @@ class VPTrajectoryRepairer(
         }
         self.candidate_tvs = []
         self.candidate_diagnostics = []
-        if not self._begin_vp_repair_phase("deceleration"):
+        # Some focused unit/extension shims inject an already constructed SAT
+        # solver without a full RepairerConfiguration.  Preserve that public
+        # testing seam while normal executions always initialize a phase.
+        phase_available = (
+            self._begin_vp_repair_phase(initial_repair_mode)
+            if hasattr(self, "config")
+            else True
+        )
+        if not hasattr(self, "config"):
+            self._vp_repair_mode = initial_repair_mode
+            self._sel_prop = list(getattr(self, "_sel_prop", None) or ())
+        if not phase_available:
+            if bridge_mode:
+                self.nr_iter += 1
+                self.phase_iterations["bridge"] += 1
+                print(
+                    "* \t<VPRepairer>: bridge predicate estimate found "
+                    "no reachable constraint-backed literal"
+                )
+                return None
             # Even though domain analysis can reject this phase before a SAT
             # model is enumerated, it is still one logical repair attempt in
             # the deceleration-then-acceleration algorithm.
@@ -363,9 +406,22 @@ class VPTrajectoryRepairer(
                 repaired_traj = self._repair_with_velocity_planning()
             except AccelerationExitStepInfeasibleError as exc:
                 print(
-                    "* \t<VPRepairer>: acceleration LP is infeasible for "
+                    "* \t<VPRepairer>: "
+                    f"{self._vp_repair_mode} LP is infeasible for "
                     f"this temporal SAT model: {exc}"
                 )
+                if os.environ.get("CRREPAIR_VP_FEASIBILITY_DEBUG"):
+                    print(
+                        "* \t<VPRepairer>: RG1 reachable leads by time = "
+                        f"{getattr(self, '_last_rg1_reachable_leads_by_time', {})}"
+                    )
+                    rg1_lead_debug = getattr(
+                        self, "_last_rg1_reachable_lead_debug", ()
+                    )
+                    print(
+                        "* \t<VPRepairer>: RG1 reachable lead estimator sample = "
+                        f"{[row for row in rg1_lead_debug if row.get('time_step') in {1, 6, 31}]}"
+                    )
                 self.candidate_diagnostics.append(
                     {
                         "status": "planning_failed",
@@ -434,10 +490,11 @@ class VPTrajectoryRepairer(
                     continue
             if repaired_traj is not None:
                 candidate_tv = math.inf
+                candidate_other_id = None
                 if check_flag:
                     compliance_start_time = time.time()
                     try:
-                        candidate_tv, _ = self.calc_tv_updated(
+                        candidate_tv, candidate_other_id = self.calc_tv_updated(
                             repaired_traj.state_list,
                             self._tc,
                         )
@@ -543,6 +600,16 @@ class VPTrajectoryRepairer(
                     "* \t<VPRepairer>: candidate remains non-compliant "
                     f"(updated TV={candidate_tv}); trying another SAT model"
                 )
+                if os.environ.get("CRREPAIR_VP_FEASIBILITY_DEBUG"):
+                    print(
+                        "* \t<VPRepairer>: candidate violating vehicle = "
+                        f"{candidate_other_id}; originally selected vehicle = "
+                        f"{self.rule_monitor.other_id}"
+                    )
+                    print(
+                        "* \t<VPRepairer>: candidate predicate diagnostic = "
+                        f"{getattr(self, '_last_candidate_predicate_debug', {})}"
+                    )
 
                 if self._advance_once_time_choice():
                     print(
@@ -623,13 +690,21 @@ class VPTrajectoryRepairer(
                     active_once_time_literals + ordinary_model_literals
                 )
             )
-            self.sat_solver.update_formula(
-                blocking_literals=(
-                    once_time_candidate_literals
-                    if active_once_time_literals
-                    else None
-                )
+            blocking_literals = (
+                once_time_candidate_literals
+                if active_once_time_literals
+                else None
             )
+            try:
+                self.sat_solver.update_formula(
+                    blocking_literals=blocking_literals
+                )
+            except TypeError as exc:
+                # Backward-compatible seam for minimal/custom SAT solver
+                # adapters which expose the original no-argument method.
+                if "blocking_literals" not in str(exc):
+                    raise
+                self.sat_solver.update_formula()
             nr += 1
 
         print(f"*******   Repairing Failed ಠ_ಠ with {nr} iteration(s)  *******")
@@ -683,6 +758,7 @@ class VPTrajectoryRepairer(
                 s_min, s_max, v_min, v_max = self._extract_interstate_constraints_manually(
                     all_states,
                     lanelet_clcs,
+                    trajectory_clcs,
                 )
             else:
                 raise ValueError(
@@ -693,6 +769,14 @@ class VPTrajectoryRepairer(
                 f"Unsupported constraint_mode: {self.config.repair.constraint_mode}"
             )
         self.runtime_breakdown["constraint_extraction"] += time.time() - constraint_extraction_start_time
+        if (
+            repair_mode == "bridge"
+            and os.environ.get("CRREPAIR_VP_PREDICATE_DEBUG")
+        ):
+            print(
+                "* \t<VPRepairer>: bridge extraction actions = "
+                f"{getattr(self, '_last_extraction_debug', [])}"
+            )
 
         constraint_conversion_start_time = time.time()
         est_s_min, est_s_max, est_v_min, est_v_max = (
@@ -708,7 +792,12 @@ class VPTrajectoryRepairer(
                 cl_trajectory_before,
                 trajectory_s_min_cap=trajectory_s_min_cap,
                 trajectory_s_max_cap=trajectory_s_max_cap,
-                apply_curvature_limits=True,
+                # The first bridge prototype uses the same simple
+                # longitudinal (s, v, a) system for reachability and LP
+                # feasibility.  A curvature-dependent velocity envelope is
+                # state/path dependent and would make the box predecessor and
+                # optimizer use different dynamics.
+                apply_curvature_limits=(repair_mode != "bridge"),
             )
         )
         self.runtime_breakdown["constraint_conversion"] += time.time() - constraint_conversion_start_time
@@ -789,6 +878,121 @@ class VPTrajectoryRepairer(
                 np.asarray(est_v_max, dtype=float),
                 float(self.config.vehicle.qp_veh_config.v_lon_max),
             ).tolist()
+
+        terminal_a = None
+        if repair_mode == "bridge":
+            boxes = self._get_bridge_reachability_boxes(
+                all_states, trajectory_clcs, dt
+            )
+            first_index = int(self._tc - all_states[0].time_step) + 1
+            bridge_lower = boxes.intersection_lower[first_index:]
+            bridge_upper = boxes.intersection_upper[first_index:]
+            if len(bridge_lower) != len(s_hat):
+                raise RuntimeError(
+                    "Bridge reachable-set horizon does not match the LP "
+                    f"horizon: {len(bridge_lower)} != {len(s_hat)}."
+                )
+            empty = np.flatnonzero(np.any(bridge_lower > bridge_upper, axis=1))
+            if len(empty):
+                absolute_steps = [
+                    int(self._tc) + 1 + int(index) for index in empty
+                ]
+                raise RuntimeError(
+                    "Bridge forward/backward reachable boxes have empty "
+                    f"intersections at time steps {absolute_steps}."
+                )
+
+            est_s_min = np.maximum(
+                np.asarray(est_s_min, dtype=float), bridge_lower[:, 0]
+            )
+            est_s_max = np.minimum(
+                np.asarray(est_s_max, dtype=float), bridge_upper[:, 0]
+            )
+            est_v_min = np.maximum(
+                np.asarray(est_v_min, dtype=float), bridge_lower[:, 1]
+            )
+            est_v_max = np.minimum(
+                np.asarray(est_v_max, dtype=float), bridge_upper[:, 1]
+            )
+
+            if len(s_hat):
+                terminal_s = float(s_hat[-1])
+                terminal_v = float(v_hat[-1])
+                terminal_s_tolerance = max(
+                    0.0,
+                    float(
+                        getattr(
+                            self.config.repair,
+                            "bridge_terminal_position_tolerance",
+                            0.0,
+                        )
+                    ),
+                )
+                terminal_v_tolerance = max(
+                    0.0,
+                    float(
+                        getattr(
+                            self.config.repair,
+                            "bridge_terminal_velocity_tolerance",
+                            0.0,
+                        )
+                    ),
+                )
+                tolerance = 1.0e-7
+                if not (
+                    bridge_lower[-1, 0] - tolerance
+                    <= terminal_s
+                    <= bridge_upper[-1, 0] + tolerance
+                    and bridge_lower[-1, 1] - tolerance
+                    <= terminal_v
+                    <= bridge_upper[-1, 1] + tolerance
+                ):
+                    raise RuntimeError(
+                        "The fixed bridge terminal state violates the "
+                        "forward/backward reachable-set bounds: "
+                        f"terminal_s={terminal_s}, "
+                        f"terminal_v={terminal_v}, "
+                        "bridge_s="
+                        f"[{bridge_lower[-1, 0]}, {bridge_upper[-1, 0]}], "
+                        "bridge_v="
+                        f"[{bridge_lower[-1, 1]}, {bridge_upper[-1, 1]}]."
+                    )
+                # Keep the endpoint in a small configured neighbourhood of the
+                # recorded position and speed.  With zero tolerances this is
+                # exactly the original hard endpoint behavior.
+                est_s_min[-1] = max(
+                    float(est_s_min[-1]),
+                    terminal_s - terminal_s_tolerance,
+                )
+                est_s_max[-1] = min(
+                    float(est_s_max[-1]),
+                    terminal_s + terminal_s_tolerance,
+                )
+                est_v_min[-1] = max(
+                    float(est_v_min[-1]),
+                    terminal_v - terminal_v_tolerance,
+                )
+                est_v_max[-1] = min(
+                    float(est_v_max[-1]),
+                    terminal_v + terminal_v_tolerance,
+                )
+                if (
+                    est_s_min[-1] > est_s_max[-1]
+                    or est_v_min[-1] > est_v_max[-1]
+                ):
+                    raise RuntimeError(
+                        "The configured bridge terminal tolerance has an "
+                        "empty intersection with the reachable/corridor "
+                        "bounds."
+                    )
+                if bool(
+                    getattr(
+                        self.config.repair,
+                        "bridge_fix_terminal_acceleration",
+                        True,
+                    )
+                ):
+                    terminal_a = float(self._bridge_terminal_acceleration)
         s0, v0 = self._get_velocity_planning_initial_conditions(
             all_states,
             trajectory_clcs,
@@ -827,16 +1031,17 @@ class VPTrajectoryRepairer(
             initial_s=initial_s,
             initial_v=initial_v,
             initial_a=initial_a,
+            terminal_a=terminal_a,
         )
         try:
             sol = self._solve_velocity_planning_lp(**solve_kwargs)
-        except Exception:
+        except Exception as exc:
             if (
-                repair_mode == "acceleration"
+                repair_mode in {"acceleration", "bridge"}
                 and os.environ.get("CRREPAIR_VP_PREDICATE_DEBUG")
             ):
                 print(
-                    "* \t<VPRepairer>: acceleration LP input diagnostics: "
+                    f"* \t<VPRepairer>: {repair_mode} LP input diagnostics: "
                     f"initial_s={initial_s}, initial_v={initial_v}, "
                     f"initial_a={initial_a}, amin={amin}, amax={amax}, "
                     f"jmin={jmin}, jmax={jmax}, "
@@ -844,13 +1049,17 @@ class VPTrajectoryRepairer(
                     f"smax={np.asarray(est_s_max).round(6).tolist()}, "
                     f"vmin={np.asarray(est_v_min).round(6).tolist()}, "
                     f"vmax={np.asarray(est_v_max).round(6).tolist()}, "
+                    f"safe_distance_linearization="
+                    f"{getattr(self, '_last_rg1_safe_distance_linearization_debug', [])}, "
                     f"temporal={getattr(self, '_last_temporal_expansion_debug', [])}, "
                     f"implication_anchors="
                     f"{getattr(self, '_last_implication_anchor_debug', {})}"
+                    f", solver_error={exc}"
                 )
-            if repair_mode == "acceleration":
+            if repair_mode in {"acceleration", "bridge"}:
                 raise AccelerationExitStepInfeasibleError(
-                    "Acceleration LP is infeasible at the current exit deadline."
+                    f"{repair_mode.capitalize()} LP is infeasible for the "
+                    "selected temporal constraints."
                 )
             raise
 
