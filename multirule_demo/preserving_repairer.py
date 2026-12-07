@@ -30,7 +30,6 @@ import crrepairer.repairer.vp.optimization as vp_optimization
 from crrepairer.repairer.vp_repairer import VPTrajectoryRepairer
 
 from multirule_demo.common import rule_traces, first_violation
-from multirule_demo.convex_tsolver import solve_exact
 from multirule_demo.preservation import (
     accel_rows_to_generic,
     acceleration_rows,
@@ -173,6 +172,51 @@ class PreservingVPRepairer(VPTrajectoryRepairer):
             self.stats.setdefault("lazy_resolves", 0)
             self.stats["lazy_resolves"] += 1
 
+    def _solve_tangent_lp(self, kw, rows, pairs, margin_s=0.05, max_iter=12, tol=1e-6):
+        """Exact safe-distance constraints solved by LPs only (Kelley cutting planes).
+
+        Each pair encodes  s_k - s_hat_k + q(v_k) <= dist_nom - margin  with q convex in
+        v (q(v) = v^2 / (2|a_ego|) + t_react v - v_lead^2 / (2|a_lead|)).  A tangent of q
+        lies below q, so replacing q by tangents gives a *relaxation* (outer
+        approximation), and the rows stay linear:  s_k + q'(v0) v_k <= ub.
+          - relaxation infeasible  => the exact problem is infeasible (certificate);
+          - LP solution satisfies every exact constraint => it is an exact solution,
+            and optimal for the exact problem because the relaxation is weaker;
+          - otherwise add the tangent at the violating v_k and solve again.
+        Returns (solution or None, certified)."""
+        T = len(kw["s_hat"])
+        s_hat = np.asarray(kw["s_hat"], float)
+        v_hat = np.asarray(kw["v_hat"], float)
+
+        def q(v, v_lead, a_l, a_e, t_r):
+            return v * v / (2 * abs(a_e)) + t_r * v - v_lead * v_lead / (2 * abs(a_l))
+
+        points = [[float(v_hat[k])] for (k, *_rest) in pairs]
+        self.stats.setdefault("tangent_lp_solves", 0)
+        for _ in range(max_iter):
+            tangents = []
+            for (k, dist_nom, v_lead, a_l, a_e, t_r), pts in zip(pairs, points):
+                for v0 in pts:
+                    slope = v0 / abs(a_e) + t_r
+                    ub = dist_nom - margin_s + s_hat[k] - q(v0, v_lead, a_l, a_e, t_r) + slope * v0
+                    tangents.append((k, float(slope), float(ub)))
+            self.stats["lp_solves"] += 1
+            self.stats["tangent_lp_solves"] += 1
+            try:
+                with extra_lp_rows(rows + sv_rows_to_generic(tangents, T)):
+                    sol = super()._solve_velocity_planning_lp(**kw)
+            except Exception:
+                return None, True
+            s, v = np.asarray(sol["s"], float), np.asarray(sol["v"], float)
+            violated = False
+            for (k, dist_nom, v_lead, a_l, a_e, t_r), pts in zip(pairs, points):
+                if s[k] - s_hat[k] + q(v[k], v_lead, a_l, a_e, t_r) > dist_nom - margin_s + tol:
+                    pts.append(float(v[k]))
+                    violated = True
+            if not violated:
+                return sol, False
+        return None, False
+
     def _solve_with_rows(self, kw, rows, chord_rows, pairs):
         self.stats["lp_solves"] += 1
         try:
@@ -183,9 +227,10 @@ class PreservingVPRepairer(VPTrajectoryRepairer):
             if not pairs or self._method == "cegar":
                 raise
             self.stats["convex_fallbacks"] += 1
-            sol = solve_exact(kw, linear_rows=rows, pairs=pairs)
+            sol, certified = self._solve_tangent_lp(kw, rows, pairs)
             if sol is None:
-                raise RuntimeError("LP failed: reduced constraints infeasible (exact convex check)")
+                raise RuntimeError("LP failed: reduced constraints infeasible (tangent outer approximation)"
+                                   if certified else "LP failed: tangent cuts did not converge")
             self.stats["convex_fallback_success"] += 1
         return sol
 
@@ -257,12 +302,14 @@ class PreservingVPRepairer(VPTrajectoryRepairer):
             self.stats["lp_infeasible"] += 1
             if not pairs or self._method == "cegar":
                 raise
-            # the chord linearisation is conservative: retry with the exact
-            # convex safe-distance constraints (SOCP)
+            # the chord linearisation is conservative: retry with tangent cuts of
+            # the exact safe-distance constraint, still only LPs (no convex solver)
             self.stats["convex_fallbacks"] += 1
-            sol = solve_exact(kw, linear_rows=rows, pairs=pairs)
+            sol, certified = self._solve_tangent_lp(kw, rows, pairs)
             if sol is None:
-                raise RuntimeError("LP failed: reduced constraints infeasible (exact convex check)")
+                if certified:
+                    raise RuntimeError("LP failed: reduced constraints infeasible (tangent outer approximation)")
+                raise RuntimeError("LP failed: tangent cuts did not converge")
             self.stats["convex_fallback_success"] += 1
         self.stats["last_objective"] = float(np.sum(np.abs(np.asarray(kw["s_hat"]) - sol["s"])))
         return sol

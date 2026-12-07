@@ -7,7 +7,7 @@ import statistics as stats
 import sys
 from collections import Counter, defaultdict
 
-METHODS = ["target_all", "lin_iter", "conj_all_raw", "conj_all", "residual_all"]
+METHODS = ["target_all", "lin_iter", "conj_all_raw", "conj_all", "residual_all", "residual_leader_all"]
 
 
 def group(r):
