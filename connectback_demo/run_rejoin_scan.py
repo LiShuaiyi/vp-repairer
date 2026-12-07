@@ -215,6 +215,9 @@ def run_case(payload):
                 repairer.filter_complete_level2 = True  # report the eager-order level and literals
         repairer.nominal_branch_mode = options.get("nominal_branch_mode", "nominal")
         repairer.bridge_counterexample_leads = bool(options.get("counterexample_leads"))
+        repairer.bridge_early_rejoin = bool(options.get("early_rejoin"))
+        repairer.bridge_early_rejoin_monitor_tries = int(options.get("early_rejoin_tries") or 2)
+        repairer.bridge_late_start = bool(options.get("late_start"))
         if options.get("no_lp_smoothing"):
             from connectback_demo.lp_no_smoothing import install as install_no_smoothing
 
@@ -304,6 +307,7 @@ def run_case(payload):
         row["successful_repair_mode"] = getattr(repairer, "successful_repair_mode", "")
         row.update(getattr(repairer, "theory_stats", None) or {})
         row.update(getattr(repairer, "cex_stats", None) or {})
+        row.update(getattr(repairer, "early_stats", None) or {})
         if trajectory is not None:
             row.update(trajectory_metrics(trajectory.state_list, nominal_by_step, dt))
             if options.get("save_profiles"):
@@ -503,6 +507,13 @@ def parse_args():
                         help="with --embedded-filter: no per-rule vertex cap for the level-3 polytope (comparison)")
     parser.add_argument("--counterexample-leads", action="store_true",
                         help="RG1: add the vehicle of a rejected candidate's first RG1 violation to the protected leads and re-solve")
+    parser.add_argument("--early-rejoin", action="store_true",
+                        help="after an accepted rejoin at T: re-solve only the LP (same SAT model and constraints) "
+                             "pinned to the nominal from the earliest feasible step c (bisection), keep it if the monitor accepts")
+    parser.add_argument("--late-start", action="store_true",
+                        help="with --early-rejoin: also keep the nominal before the latest feasible start b (window repair [b, c])")
+    parser.add_argument("--early-rejoin-tries", type=int, default=2,
+                        help="with --early-rejoin: monitor checks of earlier candidates before keeping the solution at T")
     parser.add_argument("--no-lp-smoothing", action="store_true",
                         help="rejoin LP without the second (smoothing) stage (lp_no_smoothing.py)")
     parser.add_argument("--embedded-learn", action="store_true",
@@ -577,6 +588,9 @@ def main():
         "no_embedded_skip": bool(args.no_embedded_skip),
         "embedded_learn": bool(args.embedded_learn),
         "counterexample_leads": bool(args.counterexample_leads),
+        "early_rejoin": bool(args.early_rejoin),
+        "early_rejoin_tries": int(args.early_rejoin_tries),
+        "late_start": bool(args.late_start),
         "no_lp_smoothing": bool(args.no_lp_smoothing),
         "filter_max_level": int(args.filter_max_level),
         "no_constraint_reuse": bool(args.no_constraint_reuse),

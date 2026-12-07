@@ -15,6 +15,7 @@ optimized.  The complete spliced trajectory is still validated by the original
 monitor, so every reported success is checked on the real rule semantics.
 """
 
+import os
 import numpy as np
 from scipy.optimize import linprog
 from commonroad.scenario.trajectory import Trajectory
@@ -416,6 +417,14 @@ class RejoinVPTrajectoryRepairer(VPTrajectoryRepairer):
     def _solve_velocity_planning_lp(self, **kwargs):
         if not self._rejoin_active():
             return super()._solve_velocity_planning_lp(**kwargs)
+        if not getattr(self, "_early_probe", False):
+            # Inputs of the latest rejoin LP, for the early rejoin (``_early_rejoin``).
+            self._early_lp_context = (
+                {k: (np.array(v, dtype=float) if isinstance(v, (list, tuple, np.ndarray)) else v)
+                 for k, v in kwargs.items()},
+                tuple(getattr(self, "_vp_coupled_sv_upper_constraints", ())),
+                dict(getattr(self, "_vp_step_acceleration_lower_constraints", {})),
+            )
         c, delay = self.rejoin
         m = c - delay
         horizon = len(kwargs["s_hat"])  # LP index t <-> all_states index t + 1
@@ -480,6 +489,25 @@ class RejoinVPTrajectoryRepairer(VPTrajectoryRepairer):
         self._vp_step_acceleration_lower_constraints = {
             t: bound for t, bound in saved_step_lower.items() if int(t) < c
         }
+        # Late start (``_late_start`` = b > 0, the window repair): the states
+        # 1..b are the nominal ones; the LP starts from the nominal state at b
+        # (position, velocity and acceleration, so the first acceleration and
+        # jerk rows connect to it) and its rows are shifted by b.  The
+        # extracted bounds of the kept prefix are dropped: it is checked
+        # exactly by the monitor, like the suffix.
+        b = int(getattr(self, "_late_start", 0) or 0)
+        if b > 0:
+            _, _, a_nom = nominal
+            for key in ("s_hat", "v_hat", "vmin", "vmax", "smin", "smax"):
+                call[key] = call[key][b:]
+            call.update(initial_s=float(s_nom[b]), initial_v=float(v_nom[b]), initial_a=float(a_nom[b]),
+                        s0=None, v0=None, time_offset=int(call.get("time_offset", 0)) + b)
+            self._vp_coupled_sv_upper_constraints = tuple(
+                (int(row[0]) - b, row[1], row[2])
+                for row in self._vp_coupled_sv_upper_constraints if int(row[0]) >= b)
+            self._vp_step_acceleration_lower_constraints = {
+                int(t) - b: bound for t, bound in self._vp_step_acceleration_lower_constraints.items()
+                if int(t) >= b}
         try:
             sol = super()._solve_velocity_planning_lp(**call)
         finally:
@@ -487,6 +515,9 @@ class RejoinVPTrajectoryRepairer(VPTrajectoryRepairer):
             self._vp_step_acceleration_lower_constraints = saved_step_lower
         suffix = np.arange(c + 1, horizon + 1) - delay
         sol = dict(sol)
+        if b > 0:
+            sol["s"] = np.concatenate((s_nom[1:b + 1], np.asarray(sol["s"])))
+            sol["v"] = np.concatenate((v_nom[1:b + 1], np.asarray(sol["v"])))
         sol["s"] = np.concatenate((np.asarray(sol["s"])[:c], s_nom[suffix]))
         sol["v"] = np.concatenate((np.asarray(sol["v"])[:c], v_nom[suffix]))
         return sol
@@ -497,10 +528,13 @@ class RejoinVPTrajectoryRepairer(VPTrajectoryRepairer):
         )
         if not self._rejoin_active():
             return trajectory
+        self._early_build_context = (all_states, trajectory_clcs, dt)
         if int(all_states[0].time_step) != int(self._tc):
             raise RuntimeError("rejoin demo assumes all_states[0] is the state at tc")
         c, delay = self.rejoin
         states = list(trajectory.state_list)
+        for k in range(1, int(getattr(self, "_late_start", 0) or 0) + 1):  # kept nominal prefix
+            states[k] = self._copy_state(all_states[k])
         for k in range(c, len(all_states)):
             state = self._copy_state(all_states[k - delay])
             state.time_step = int(all_states[k].time_step)
@@ -550,7 +584,187 @@ class RejoinVPTrajectoryRepairer(VPTrajectoryRepairer):
         self._cex_leads = []
         self._cex_check = None
         self.cex_stats = {"cex_leads": "", "cex_resolves": 0}
+        self._early_lp_context = self._early_build_context = None
+        self.early_stats = (
+            {"early_c": "", "early_b": "", "early_result": "", "early_lp_solves": 0, "early_lp_time": 0.0,
+             "early_monitor_calls": 0, "early_monitor_time": 0.0}
+            if self._early_enabled() else {}
+        )
         return super().repair(*args, **kwargs)
+
+    # ------------------------------------------------------------------
+    # Early rejoin, ``bridge_early_rejoin``.
+    #
+    # After the monitor accepts a rejoin at T, the same SAT model and the
+    # same extracted constraints are kept and only the LP is solved again,
+    # pinned to the nominal from step c on (the rejoin LP above with
+    # ``rejoin = (c, 0)``; the extracted bounds and coupled rows at the
+    # junction c - 1 are dropped, as for the junction at T: a pinned state is
+    # checked exactly by the monitor).  The smallest c with a feasible LP is
+    # found by bisection (about log2 T LPs, no SAT, PVE or constraint
+    # extraction).  Feasibility is not guaranteed to be monotone in c (the
+    # step c - 1 is unconstrained only when it is the junction), so the
+    # bisection is a heuristic.  The earlier candidate is kept only if the
+    # monitor accepts it; otherwise the candidate halfway to T is tried, at
+    # most ``bridge_early_rejoin_monitor_tries`` monitor checks, and the
+    # solution at T is kept.  The success rate is therefore unchanged.
+    # ------------------------------------------------------------------
+    bridge_early_rejoin = False
+    bridge_early_rejoin_monitor_tries = 2
+    # Window repair: also keep the nominal before b (latest start by bisection,
+    # b before the nominal's first violation), the LP starting from the nominal
+    # state at b.  Monitor candidates: (b, c), then (0, c), then (0, halfway to T).
+    bridge_late_start = False
+
+    def _early_enabled(self):
+        return bool(self.bridge_early_rejoin) and self.rejoin is not None and self.rejoin[1] == 0
+
+    def _early_sweep(self, solve, c_first, T, stats):
+        """Analysis only (``CB_EARLY_SWEEP=1``): the LP at every c from the earliest to T.
+
+        Records ``c:deviation:peak|a|`` per c in ``early_sweep`` (deviation = sum of
+        |s - s_nom| over the steps, in path coordinates; no monitor check).  The
+        time of these LPs is taken out of the runtime and the early-rejoin stats.
+        """
+        s_nom, v_nom, _ = self._rejoin_nominal_cache[1]
+        dt = float(self.config.scenario.dt)
+        keep = (self.runtime_breakdown["lp"], stats["early_lp_solves"], stats["early_lp_time"])
+        out = []
+        for c in range(int(c_first), int(T) + 1):
+            sol = solve(c)
+            if sol is None:
+                out.append(f"{c}:nan:nan")
+                continue
+            s = np.asarray(sol["s"], dtype=float)
+            v = np.asarray(sol["v"], dtype=float)
+            dev = float(np.sum(np.abs(s - s_nom[1:len(s) + 1])))
+            acc = np.diff(np.concatenate(([v_nom[0]], v))) / dt
+            out.append(f"{c}:{dev:.4f}:{float(np.max(np.abs(acc))):.4f}")
+        self.runtime_breakdown["lp"], stats["early_lp_solves"], stats["early_lp_time"] = keep
+        stats["early_sweep"] = ";".join(out)
+
+    def _early_rejoin(self, trajectory):
+        import math
+        import time
+
+        stats = self.early_stats
+        T = self.rejoin[0]
+        stats["early_c"] = T
+        stats["early_b"] = 0
+        lp_ctx, build_ctx = self._early_lp_context, self._early_build_context
+        if lp_ctx is None or build_ctx is None:
+            stats["early_result"] = "no_context"
+            return trajectory
+        kwargs, coupled, step_lower = lp_ctx
+        all_states, trajectory_clcs, dt = build_ctx
+        saved = (self.rejoin, getattr(self, "_vp_coupled_sv_upper_constraints", ()),
+                 getattr(self, "_vp_step_acceleration_lower_constraints", {}))
+
+        def solve(c, b=0):
+            call = {k: (v.copy() if isinstance(v, np.ndarray) else v) for k, v in kwargs.items()}
+            for key, value in (("smin", -1.0e9), ("smax", 1.0e9), ("vmin", -1.0e9), ("vmax", 1.0e9)):
+                call[key][c - 1:] = value
+            self.rejoin = (c, 0)
+            self._late_start = int(b)
+            self._vp_coupled_sv_upper_constraints = tuple(r for r in coupled if int(r[0]) < c - 1)
+            self._vp_step_acceleration_lower_constraints = {
+                t: bound for t, bound in step_lower.items() if int(t) < c - 1}
+            self._early_probe = True
+            start = time.time()
+            try:
+                return self._solve_velocity_planning_lp(**call)
+            except Exception:  # noqa: BLE001 - infeasible (or failed) LP
+                return None
+            finally:
+                self._early_probe = False
+                self._late_start = 0
+                elapsed = time.time() - start
+                stats["early_lp_solves"] += 1
+                stats["early_lp_time"] += elapsed
+                self.runtime_breakdown["lp"] += elapsed
+
+        # The nominal is kept unchanged before b and from c on, so b must lie
+        # before the nominal's first violation and c after its last one
+        # (monitor robustness of the original; index 0 = monitor start step).
+        c_lo, b_hi = 1, 0
+        try:
+            rob = np.atleast_2d(np.asarray(self.rule_monitor.rob_rule, dtype=float))
+            violated = np.flatnonzero(np.any(rob < 0, axis=0))
+            if len(violated):
+                shift = int(getattr(self.rule_monitor, "_start_time_step", all_states[0].time_step)) \
+                    - int(all_states[0].time_step)
+                c_lo = max(1, int(violated[-1]) + shift + 1)
+                b_hi = max(0, int(violated[0]) + shift - 1)
+        except Exception:  # noqa: BLE001 - no robustness: search from step 1, no late start
+            c_lo, b_hi = 1, 0
+        if not self.bridge_late_start:
+            b_hi = 0
+        stats["early_c_min"] = c_lo
+        stats["early_b_max"] = b_hi
+        try:
+            # 1. earliest c (bisection; the solution at T is the feasible upper end)
+            lo, hi, c_star, sol_c = c_lo, T, T, None
+            while lo < hi:
+                mid = (lo + hi) // 2
+                sol = solve(mid)
+                if sol is not None:
+                    hi, c_star, sol_c = mid, mid, sol
+                else:
+                    lo = mid + 1
+            if os.environ.get("CB_EARLY_SWEEP") and c_star < T:
+                self._early_sweep(solve, c_star, T, stats)
+            # 2. latest start b for this c (bisection; b = 0 is feasible)
+            b_star, sol_b = 0, sol_c
+            lo, hi = 0, min(b_hi, c_star - 2)
+            while lo < hi:
+                mid = (lo + hi + 1) // 2
+                sol = solve(c_star, mid)
+                if sol is not None:
+                    lo, b_star, sol_b = mid, mid, sol
+                else:
+                    hi = mid - 1
+            if c_star >= T and b_star == 0:
+                stats["early_result"] = "none_feasible"
+                return trajectory
+            # 3. monitor: the window, then the earlier rejoin alone, then halfway to T
+            candidates = [(b_star, c_star, sol_b)]
+            if b_star > 0 and c_star < T:
+                candidates.append((0, c_star, sol_c))
+            if c_star < T:
+                candidates.append((0, (c_star + T) // 2, None))
+            for b, c, sol in candidates[:max(1, int(self.bridge_early_rejoin_monitor_tries))]:
+                if c >= T and b == 0:
+                    break
+                if sol is None:
+                    sol = solve(c, b)
+                    if sol is None:
+                        continue
+                self.rejoin, self._late_start = (c, 0), b
+                start = time.time()
+                try:
+                    candidate = self._build_repaired_trajectory(all_states, trajectory_clcs, sol["s"], sol["v"], dt)
+                finally:
+                    self._late_start = 0
+                self.runtime_breakdown["trajectory_build"] += time.time() - start
+                start = time.time()
+                try:
+                    tv, other, _ = self._monitor_check(candidate.state_list)
+                except Exception:  # noqa: BLE001
+                    tv, other = -math.inf, None
+                elapsed = time.time() - start
+                stats["early_monitor_calls"] += 1
+                stats["early_monitor_time"] += elapsed
+                self.runtime_breakdown["compliance_check"] += elapsed
+                if math.isinf(tv) and tv > 0:
+                    stats["early_c"], stats["early_b"] = c, b
+                    stats["early_result"] = "window" if b > 0 else "earlier"
+                    self._cex_check = (candidate.state_list, (tv, other))
+                    return candidate
+            stats["early_result"] = "monitor_rejected"
+            return trajectory
+        finally:
+            self.rejoin, self._vp_coupled_sv_upper_constraints, self._vp_step_acceleration_lower_constraints = saved
+            self._late_start = 0
 
     def _cex_enabled(self):
         return (
@@ -648,7 +862,8 @@ class RejoinVPTrajectoryRepairer(VPTrajectoryRepairer):
         return super().calc_tv_updated(updated_states, cut_off_time)
 
     def _repair_with_velocity_planning(self):
-        if not self._cex_enabled():
+        early = self._early_enabled() and self._rejoin_active()
+        if not self._cex_enabled() and not early:
             return super()._repair_with_velocity_planning()
         import math
         import time
@@ -664,6 +879,8 @@ class RejoinVPTrajectoryRepairer(VPTrajectoryRepairer):
             self.runtime_breakdown["compliance_check"] += time.time() - t0
             self._cex_check = (states, (tv, other))
             if math.isinf(tv) and tv > 0:
+                return self._early_rejoin(trajectory) if early else trajectory
+            if not self._cex_enabled():
                 return trajectory
             # The target itself may be the culprit: its rows are only at the
             # active anchors K, and K can drop a step where the rule turns out
