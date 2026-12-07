@@ -1036,6 +1036,9 @@ class VPTrajectoryRepairer(
         try:
             sol = self._solve_velocity_planning_lp(**solve_kwargs)
         except Exception as exc:
+            # A failed (infeasible) solve is LP work too: record it before
+            # re-raising, otherwise failing repairs look cheaper than they are.
+            self.runtime_breakdown["lp"] += time.time() - lp_start_time
             if (
                 repair_mode in {"acceleration", "bridge"}
                 and os.environ.get("CRREPAIR_VP_PREDICATE_DEBUG")
