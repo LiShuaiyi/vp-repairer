@@ -899,3 +899,27 @@ class RejoinFilterMixin:
                         result.update(filtered=True, level="3_model_enumeration")
         result["filter_time"] = time.time() - start
         return result
+
+
+def preload_native_libraries():
+    """Load the C++ libraries of levels 2-3 now instead of in the first call.
+
+    Importing ``interval_cpp`` and loading both shared libraries costs ~2-3 ms
+    per process; done lazily, it fell into the first filter call of every
+    case.  Every other module of the repair is imported before the repair
+    runs (and an online shield loads them once at start-up), so the filter's
+    libraries are loaded with this module.  Results are unchanged.
+    """
+    if INTERVAL_IMPL == "cpp":
+        from connectback_demo import interval_cpp
+
+        interval_cpp._load()  # on failure the Python version is used, as before
+    try:
+        from connectback_demo import polytope_cpp
+
+        polytope_cpp._load()
+    except (OSError, subprocess.CalledProcessError):
+        pass  # ``_polytope_check`` meets the same error and falls back to Python
+
+
+preload_native_libraries()

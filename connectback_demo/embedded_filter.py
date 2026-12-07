@@ -50,6 +50,10 @@ def _same(x, y):
     return type(x) is type(y) and x == y
 
 
+def _copy(x):
+    return x.copy() if hasattr(x, "copy") else x
+
+
 class EmbeddedFilterMixin(RejoinFilterMixin):
     #: Run the filter inside the rejoin repair.
     embedded_filter = True
@@ -180,6 +184,22 @@ class EmbeddedFilterMixin(RejoinFilterMixin):
         # (bounds and the IN trajectory caps) are that extraction's outputs.
         curvature = bool(kwargs.get("apply_curvature_limits", True))
         return self._reuse_call(key + ("convert", curvature), compute, args, kwargs, final=True)
+
+    def _convert_states_to_clcs(self, all_states, clcs):
+        # The filter converts the phase's states to the lanelet frame for its
+        # context; each LP of the same phase converts the same states again.
+        # A pure function of the positions and the frame: replay it when both
+        # are the same (the frame object is kept, so its id cannot be reused).
+        compute = super()._convert_states_to_clcs
+        if not self._reuse_active():
+            return compute(all_states, clcs)
+        positions = tuple((float(s.position[0]), float(s.position[1])) for s in all_states)
+        entry = self._reuse_cache.get(("states_clcs", id(clcs)))
+        if entry is not None and entry[0] is clcs and entry[1] == positions:
+            return [_copy(x) for x in entry[2]]
+        out = compute(all_states, clcs)
+        self._reuse_cache[("states_clcs", id(clcs))] = (clcs, positions, [_copy(x) for x in out])
+        return out
 
     def _begin_vp_repair_phase(self, repair_mode):
         self._reuse_cache, self._reuse_pending = {}, None
